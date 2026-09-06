@@ -68,10 +68,10 @@ jobs:
 
       - name: Test with pytest
         run: |
-          # Since tests are owned by Ayush in Sprint 2, they might not exist yet.
-          # We check if tests directory exists and has python files before running pytest to avoid failing.
-          if [ -n "$(find . -name 'test_*.py' -o -name '*_test.py' 2>/dev/null)" ]; then
-            pytest
-          else
-            echo "No Python tests found. Skipping pytest."
-          fi
+          # Run pytest independently for each python service to avoid import path issues
+          for dir in backend graph-service biometrics; do
+            if [ -d "$dir" ] && [ -n "$(find $dir -name 'test_*.py' -o -name '*_test.py' 2>/dev/null)" ]; then
+              echo "Running tests in $dir..."
+              (cd "$dir" && PYTHONPATH=. pytest)
+            fi
+          done
