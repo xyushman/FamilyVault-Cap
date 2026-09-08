@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import Link from "next/link";
 
 export default function Home() {
   return (
@@ -13,7 +14,9 @@ export default function Home() {
           generations.
         </p>
         <div className="flex justify-center gap-4 pt-4">
-          <Button size="lg">Get Started</Button>
+          <Link href="/dashboard">
+            <Button size="lg">Get Started</Button>
+          </Link>
           <Button size="lg" variant="outline">
             Learn More
           </Button>
