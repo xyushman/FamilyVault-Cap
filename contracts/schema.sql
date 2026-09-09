@@ -215,6 +215,7 @@ CREATE TABLE IF NOT EXISTS media_contributions (
 CREATE INDEX idx_media_joint ON media_contributions(joint_family_id);
 CREATE INDEX idx_media_uploader ON media_contributions(uploader_id);
 CREATE INDEX idx_media_status ON media_contributions(status);
+CREATE INDEX idx_media_matched_faces_gin ON media_contributions USING GIN (matched_face_ids);
 
 -- ==============================================================================
 -- 5. HEALTH RECORDS & EMERGENCY "RED ALERT" MEDICAL ENGINE
@@ -366,9 +367,9 @@ ON users FOR UPDATE
 USING (id = auth.uid());
 
 -- Policies for family_memberships
-CREATE POLICY "Users can view memberships in their joint family"
+CREATE POLICY "Users can view their own memberships"
 ON family_memberships FOR SELECT
-USING (is_member_of_joint_family(joint_family_id));
+USING (user_id = auth.uid());
 
 -- Policies for documents (Three-Tier RLS + Time Capsule Lock Enforcement)
 CREATE POLICY "Document access policy"
@@ -406,6 +407,33 @@ WITH CHECK (
     AND (nuclear_family_id IS NULL OR is_member_of_nuclear_family(nuclear_family_id))
 );
 
+CREATE POLICY "Users can update their own documents or clan admins"
+ON documents FOR UPDATE
+USING (
+    is_member_of_joint_family(joint_family_id)
+    AND (
+        uploader_id = auth.uid()
+        OR EXISTS (
+            SELECT 1 FROM family_memberships
+            WHERE user_id = auth.uid()
+              AND joint_family_id = documents.joint_family_id
+              AND role = 'ADMIN'
+        )
+    )
+)
+WITH CHECK (
+    is_member_of_joint_family(joint_family_id)
+    AND (
+        uploader_id = auth.uid()
+        OR EXISTS (
+            SELECT 1 FROM family_memberships
+            WHERE user_id = auth.uid()
+              AND joint_family_id = documents.joint_family_id
+              AND role = 'ADMIN'
+        )
+    )
+);
+
 -- Policies for media_contributions
 CREATE POLICY "Users can view published media or their own uploads"
 ON media_contributions FOR SELECT
@@ -434,13 +462,19 @@ USING (
     ))
 );
 
--- Policies for pets
-CREATE POLICY "Users can view pets of households in their joint family"
+-- Policies for pets (Nuclear Household Isolation)
+CREATE POLICY "Users can view pets in their nuclear family"
 ON pets FOR SELECT
-USING (EXISTS (
-    SELECT 1 FROM nuclear_families nf
-    WHERE nf.id = pets.nuclear_family_id AND is_member_of_joint_family(nf.joint_family_id)
-));
+USING (is_member_of_nuclear_family(nuclear_family_id));
+
+CREATE POLICY "Users can insert pets into their nuclear family"
+ON pets FOR INSERT
+WITH CHECK (is_member_of_nuclear_family(nuclear_family_id));
+
+CREATE POLICY "Users can update pets in their nuclear family"
+ON pets FOR UPDATE
+USING (is_member_of_nuclear_family(nuclear_family_id))
+WITH CHECK (is_member_of_nuclear_family(nuclear_family_id));
 
 -- Policies for properties
 CREATE POLICY "Users can view properties belonging to their clan"

@@ -8,3 +8,6 @@
 
 CREATE CONSTRAINT person_id_unique IF NOT EXISTS
 FOR (p:Person) REQUIRE p.id IS UNIQUE;
+
+CREATE CONSTRAINT person_id_not_null IF NOT EXISTS
+FOR (p:Person) REQUIRE p.id IS NOT NULL;

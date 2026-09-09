@@ -40,7 +40,9 @@ def run_schema_init():
     (uses IF NOT EXISTS), so this can run on every service startup."""
     schema_path = os.path.join(os.path.dirname(__file__), "init_schema.cypher")
     with open(schema_path, "r") as f:
-        statements = [s.strip() for s in f.read().split(";") if s.strip() and not s.strip().startswith("//")]
+        lines = [l for l in f.read().splitlines() if not l.strip().startswith("//")]
+        clean_text = "\n".join(lines)
+        statements = [s.strip() for s in clean_text.split(";") if s.strip()]
 
     driver = get_driver()
     with driver.session(database=NEO4J_DATABASE) as session:
