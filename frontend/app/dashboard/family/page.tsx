@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useMemo } from "react";
 import {
   ReactFlow,
   Background,
@@ -8,109 +8,128 @@ import {
   MiniMap,
   useNodesState,
   useEdgesState,
-  addEdge,
   type Node,
   type Edge,
-  type Connection,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 
-// Placeholder nodes only — no real graph data yet.
-// Sprint 2 will swap these for /api/graph/tree (or Riya's mock JSON).
-const baseNodeStyle = {
-  borderRadius: 8,
-  border: "1px solid #d1d5db",
-  padding: 10,
-  fontSize: 13,
-  fontWeight: 500,
-  color: "#111827",
-  fontFamily: "system-ui, sans-serif",
+import treeData from "@/contracts/graph-tree-response.json";
+
+type FamilyMemberData = {
+  full_name: string;
+  role: string;
+  relation_to_head: string;
+  generation: number;
+  gender: "male" | "female";
+  birth_date: string;
+  is_living: boolean;
+  avatar_url: string | null;
+  nuclear_household: string;
 };
 
-const initialNodes: Node[] = [
-  // Paternal grandparents
-  {
-    id: "pgf",
-    position: { x: 50, y: 0 },
-    data: { label: "Paternal Grandfather" },
-    style: { ...baseNodeStyle, background: "#f3f4f6" },
-  },
-  {
-    id: "pgm",
-    position: { x: 250, y: 0 },
-    data: { label: "Paternal Grandmother" },
-    style: { ...baseNodeStyle, background: "#f3f4f6" },
-  },
-  // Maternal grandparents
-  {
-    id: "mgf",
-    position: { x: 450, y: 0 },
-    data: { label: "Maternal Grandfather" },
-    style: { ...baseNodeStyle, background: "#f3f4f6" },
-  },
-  {
-    id: "mgm",
-    position: { x: 650, y: 0 },
-    data: { label: "Maternal Grandmother" },
-    style: { ...baseNodeStyle, background: "#f3f4f6" },
-  },
-  // Parents
-  {
-    id: "father",
-    position: { x: 150, y: 160 },
-    data: { label: "Father" },
-    style: { ...baseNodeStyle, background: "#e5e7eb" },
-  },
-  {
-    id: "mother",
-    position: { x: 550, y: 160 },
-    data: { label: "Mother" },
-    style: { ...baseNodeStyle, background: "#e5e7eb" },
-  },
-  // You
-  {
-    id: "you",
-    position: { x: 350, y: 320 },
-    data: { label: "You" },
-    style: { ...baseNodeStyle, background: "#dbeafe", borderColor: "#3b82f6", color: "#1e3a8a" },
-  },
-];
+type RawTreeNode = {
+  id: string;
+  type: string;
+  data: FamilyMemberData;
+  position: { x: number; y: number };
+};
 
-const initialEdges: Edge[] = [
-  { id: "e-pgf-father", source: "pgf", target: "father" },
-  { id: "e-pgm-father", source: "pgm", target: "father" },
-  { id: "e-mgf-mother", source: "mgf", target: "mother" },
-  { id: "e-mgm-mother", source: "mgm", target: "mother" },
-  { id: "e-father-you", source: "father", target: "you" },
-  { id: "e-mother-you", source: "mother", target: "you" },
-];
+type RawTreeEdge = {
+  id: string;
+  source: string;
+  target: string;
+  label: string;
+  type: string;
+  animated?: boolean;
+};
+
+const baseNodeStyle = {
+  borderRadius: 8,
+  padding: "10px 14px",
+  fontSize: 13,
+  fontWeight: 500,
+  fontFamily: "system-ui, sans-serif",
+  minWidth: 150,
+  textAlign: "center" as const,
+};
+
+const generationStyle: Record<number, { background: string; border: string; color: string }> = {
+  1: { background: "#fef3c7", border: "#d97706", color: "#78350f" },
+  2: { background: "#e5e7eb", border: "#6b7280", color: "#111827" },
+  3: { background: "#dbeafe", border: "#3b82f6", color: "#1e3a8a" },
+};
+
+function buildNodes(rawNodes: RawTreeNode[]): Node[] {
+  return rawNodes.map((n) => {
+    const gen = generationStyle[n.data.generation] ?? generationStyle[2];
+    return {
+      id: n.id,
+      position: n.position,
+      data: {
+        label: `${n.data.full_name}${
+          n.data.relation_to_head === "HEAD" ? " (Clan Head)" : ""
+        }`,
+      },
+      style: {
+        ...baseNodeStyle,
+        background: gen.background,
+        border: `1.5px solid ${gen.border}`,
+        color: gen.color,
+      },
+    };
+  });
+}
+
+function buildEdges(rawEdges: RawTreeEdge[]): Edge[] {
+  return rawEdges.map((e) => ({
+    id: e.id,
+    source: e.source,
+    target: e.target,
+    label: e.label,
+    type: e.type,
+    animated: e.animated ?? false,
+    style: { stroke: "#9ca3af" },
+    labelStyle: { fontSize: 10, fill: "#6b7280" },
+    labelBgStyle: { fill: "#ffffff", fillOpacity: 0.8 },
+  }));
+}
 
 export default function FamilyTreePage() {
-  const [nodes, , onNodesChange] = useNodesState(initialNodes);
-  const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
-
-  const onConnect = useCallback(
-    (connection: Connection) =>
-      setEdges((eds) => addEdge(connection, eds)),
-    [setEdges]
+  const initialNodes = useMemo(
+    () => buildNodes(treeData.nodes as RawTreeNode[]),
+    []
+  );
+  const initialEdges = useMemo(
+    () => buildEdges(treeData.edges as RawTreeEdge[]),
+    []
   );
 
+  const [nodes, , onNodesChange] = useNodesState(initialNodes);
+  const [edges, , onEdgesChange] = useEdgesState(initialEdges);
+
   return (
-    <div className="h-[calc(100vh-6rem)] w-full rounded-lg border">
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
-        fitView
-        minZoom={0.2}
-        maxZoom={2}
-      >
-        <Background />
-        <Controls />
-        <MiniMap />
-      </ReactFlow>
+    <div className="flex h-[calc(100vh-6rem)] w-full flex-col gap-2">
+      <div>
+        <h1 className="text-xl font-semibold">{treeData.clan_name}</h1>
+        <p className="text-sm text-muted-foreground">
+          {treeData.nodes.length} members across 3 generations
+        </p>
+      </div>
+      <div className="flex-1 rounded-lg border">
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
+          fitView
+          minZoom={0.2}
+          maxZoom={2}
+        >
+          <Background />
+          <Controls />
+          <MiniMap />
+        </ReactFlow>
+      </div>
     </div>
   );
 }
