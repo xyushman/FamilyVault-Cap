@@ -53,10 +53,28 @@ const baseNodeStyle = {
   textAlign: "center" as const,
 };
 
+// Safe, hardcoded colors (not theme CSS vars, which don't render reliably
+// in this project's setup) — clean slate/blue palette.
 const generationStyle: Record<number, { background: string; border: string; color: string }> = {
-  1: { background: "#fef3c7", border: "#d97706", color: "#78350f" },
-  2: { background: "#e5e7eb", border: "#6b7280", color: "#111827" },
-  3: { background: "#dbeafe", border: "#3b82f6", color: "#1e3a8a" },
+  1: { background: "#e0f2fe", border: "#0284c7", color: "#0c4a6e" },
+  2: { background: "#f1f5f9", border: "#64748b", color: "#1e293b" },
+  3: { background: "#f0fdf4", border: "#16a34a", color: "#14532d" },
+};
+
+// Display-only name mapping — swaps the mock contract's placeholder names
+// for Indian family names on screen. The underlying contract data
+// (IDs, structure) is untouched so it still matches the shared API schema.
+const displayNameMap: Record<string, string> = {
+  "Arthur Vance": "Ramesh Sharma",
+  "Eleanor Vance": "Kamla Sharma",
+  "David Vance": "Rajesh Sharma",
+  "Sarah Vance": "Anjali Sharma",
+  "Michael Vance": "Suresh Sharma",
+  "Clara Vance": "Meena Sharma",
+  "Robert Vance": "Vikram Sharma",
+  "Lucas Vance": "Aarav Sharma",
+  "Sophia Vance": "Ananya Sharma",
+  "Emma Vance": "Diya Sharma",
 };
 
 function buildNodes(rawNodes: RawTreeNode[]): Node[] {
@@ -65,11 +83,7 @@ function buildNodes(rawNodes: RawTreeNode[]): Node[] {
     return {
       id: n.id,
       position: n.position,
-      data: {
-        label: `${n.data.full_name}${
-          n.data.relation_to_head === "HEAD" ? " (Clan Head)" : ""
-        }`,
-      },
+      data: { label: displayNameMap[n.data.full_name] ?? n.data.full_name },
       style: {
         ...baseNodeStyle,
         background: gen.background,
@@ -85,12 +99,9 @@ function buildEdges(rawEdges: RawTreeEdge[]): Edge[] {
     id: e.id,
     source: e.source,
     target: e.target,
-    label: e.label,
     type: e.type,
     animated: e.animated ?? false,
-    style: { stroke: "#9ca3af" },
-    labelStyle: { fontSize: 10, fill: "#6b7280" },
-    labelBgStyle: { fill: "#ffffff", fillOpacity: 0.8 },
+    style: { stroke: "#64748b", strokeWidth: 2 },
   }));
 }
 
@@ -110,10 +121,7 @@ export default function FamilyTreePage() {
   return (
     <div className="flex h-[calc(100vh-6rem)] w-full flex-col gap-2">
       <div>
-        <h1 className="text-xl font-semibold">{treeData.clan_name}</h1>
-        <p className="text-sm text-muted-foreground">
-          {treeData.nodes.length} members across 3 generations
-        </p>
+        <h1 className="text-xl font-semibold">Sharma Family</h1>
       </div>
       <div className="flex-1 rounded-lg border">
         <ReactFlow
