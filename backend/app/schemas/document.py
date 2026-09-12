@@ -39,3 +39,15 @@ class DocumentResponse(DocumentBase):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class DocumentUpdate(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    category: Optional[str] = None
+    visibility_tier: Optional[str] = None
+    nuclear_family_id: Optional[UUID] = None
+
+
+class TimeCapsuleUnlockRequest(BaseModel):
+    trustee_notes: Optional[str] = None
