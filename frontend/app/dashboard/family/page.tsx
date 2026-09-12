@@ -83,7 +83,7 @@ function buildNodes(rawNodes: RawTreeNode[]): Node[] {
     return {
       id: n.id,
       position: n.position,
-      data: { label: displayNameMap[n.data.full_name] ?? n.data.full_name },
+      data: { label: n.data.full_name },
       style: {
         ...baseNodeStyle,
         background: gen.background,
@@ -121,7 +121,7 @@ export default function FamilyTreePage() {
   return (
     <div className="flex h-[calc(100vh-6rem)] w-full flex-col gap-2">
       <div>
-        <h1 className="text-xl font-semibold">Sharma Family</h1>
+        <h1 className="text-xl font-semibold">{treeData.clan_name ?? "Vance Ancestral Clan"}</h1>
       </div>
       <div className="flex-1 rounded-lg border">
         <ReactFlow
