@@ -316,29 +316,57 @@ ALTER TABLE pets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE properties ENABLE ROW LEVEL SECURITY;
 ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
 
--- Helper Function: Check if current user is an active member of a joint family
+-- Helper Function 1: Check if current user is an active member of a joint family
 CREATE OR REPLACE FUNCTION is_member_of_joint_family(family_id UUID)
 RETURNS BOOLEAN AS $$
 BEGIN
+    IF family_id IS NULL OR auth.uid() IS NULL THEN
+        RETURN FALSE;
+    END IF;
+
     RETURN EXISTS (
-        SELECT 1 FROM family_memberships
+        SELECT 1 
+        FROM public.family_memberships
         WHERE user_id = auth.uid()
           AND joint_family_id = family_id
     );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
 
--- Helper Function: Check if current user is a member of a specific nuclear household
+-- Helper Function 2: Check if current user is a member of a specific nuclear household
 CREATE OR REPLACE FUNCTION is_member_of_nuclear_family(household_id UUID)
 RETURNS BOOLEAN AS $$
 BEGIN
+    IF household_id IS NULL OR auth.uid() IS NULL THEN
+        RETURN FALSE;
+    END IF;
+
     RETURN EXISTS (
-        SELECT 1 FROM family_memberships
+        SELECT 1 
+        FROM public.family_memberships
         WHERE user_id = auth.uid()
           AND nuclear_family_id = household_id
     );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
+
+-- Helper Function 3: Check if target user shares any joint family with the current user
+CREATE OR REPLACE FUNCTION are_members_of_same_joint_family(target_user_id UUID)
+RETURNS BOOLEAN AS $$
+BEGIN
+    IF target_user_id IS NULL OR auth.uid() IS NULL THEN
+        RETURN FALSE;
+    END IF;
+
+    RETURN EXISTS (
+        SELECT 1 
+        FROM public.family_memberships m1
+        JOIN public.family_memberships m2 ON m1.joint_family_id = m2.joint_family_id
+        WHERE m1.user_id = auth.uid()
+          AND m2.user_id = target_user_id
+    );
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
 
 -- Policies for joint_families
 CREATE POLICY "Users can view their own joint family"
@@ -354,12 +382,7 @@ USING (is_member_of_joint_family(joint_family_id));
 CREATE POLICY "Users can view profiles in their joint family"
 ON users FOR SELECT
 USING (
-    id = auth.uid() OR
-    EXISTS (
-        SELECT 1 FROM family_memberships m1
-        JOIN family_memberships m2 ON m1.joint_family_id = m2.joint_family_id
-        WHERE m1.user_id = auth.uid() AND m2.user_id = users.id
-    )
+    id = auth.uid() OR are_members_of_same_joint_family(id)
 );
 
 CREATE POLICY "Users can update their own profile"
@@ -455,11 +478,7 @@ ON health_records FOR SELECT
 USING (
     user_id = auth.uid()
     OR is_member_of_nuclear_family(nuclear_family_id)
-    OR (is_emergency_visible = TRUE AND EXISTS (
-        SELECT 1 FROM family_memberships m1
-        JOIN family_memberships m2 ON m1.joint_family_id = m2.joint_family_id
-        WHERE m1.user_id = auth.uid() AND m2.user_id = health_records.user_id
-    ))
+    OR (is_emergency_visible = TRUE AND are_members_of_same_joint_family(user_id))
 );
 
 -- Policies for pets (Nuclear Household Isolation)
