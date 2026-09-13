@@ -71,10 +71,6 @@ const baseNodeStyle = {
     "0 2px 8px color-mix(in srgb, var(--foreground) 8%, transparent)",
 };
 
-/*
- * Generation styling intentionally uses FamilyVault theme variables.
- * No fixed colors are introduced here.
- */
 const generationStyle: Record<
   number,
   {
@@ -108,7 +104,6 @@ function buildNodes(rawNodes: RawTreeNode[]): Node[] {
       generationStyle[node.data.generation] ?? generationStyle[2];
 
     return {
-<<<<<<< HEAD
       id: node.id,
 
       position: node.position,
@@ -117,11 +112,6 @@ function buildNodes(rawNodes: RawTreeNode[]): Node[] {
         label: node.data.full_name,
       },
 
-=======
-      id: n.id,
-      position: n.position,
-      data: { label: n.data.full_name },
->>>>>>> origin/develop
       style: {
         ...baseNodeStyle,
 
@@ -143,17 +133,10 @@ function buildEdges(rawEdges: RawTreeEdge[]): Edge[] {
     source: edge.source,
     target: edge.target,
 
-    /*
-     * The current contract uses smoothstep edges.
-     * We explicitly use the supported React Flow edge type.
-     */
     type: "smoothstep",
 
     animated: edge.animated ?? false,
 
-    /*
-     * Keep the relationship label from the API contract.
-     */
     label: edge.label,
 
     style: {
@@ -198,7 +181,6 @@ export default function FamilyTreePage() {
   const [edges, , onEdgesChange] = useEdgesState(initialEdges);
 
   return (
-<<<<<<< HEAD
     <div className="flex h-[calc(100vh-6rem)] w-full flex-col gap-4">
       {/* ------------------------------------------------------------------ */}
       {/* Header                                                             */}
@@ -206,17 +188,12 @@ export default function FamilyTreePage() {
 
       <div className="shrink-0">
         <h1 className="text-xl font-semibold tracking-tight">
-          Family Tree
+          {treeData.clan_name ?? "Family Tree"}
         </h1>
 
         <p className="mt-1 text-sm text-muted-foreground">
           Three-generation family relationship graph
         </p>
-=======
-    <div className="flex h-[calc(100vh-6rem)] w-full flex-col gap-2">
-      <div>
-        <h1 className="text-xl font-semibold">{treeData.clan_name ?? "Vance Ancestral Clan"}</h1>
->>>>>>> origin/develop
       </div>
 
       {/* ------------------------------------------------------------------ */}
@@ -258,17 +235,14 @@ export default function FamilyTreePage() {
             },
           }}
         >
-          {/* Subtle themed grid */}
           <Background
             color="var(--border)"
             gap={24}
             size={1}
           />
 
-          {/* Zoom / pan controls */}
           <Controls />
 
-          {/* Overview map */}
           <MiniMap
             nodeColor="var(--muted-foreground)"
             maskColor="var(--background)"
