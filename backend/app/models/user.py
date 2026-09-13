@@ -22,5 +22,5 @@ class User(Base, TimestampMixin):
     # Relationships
     memberships = relationship("FamilyMembership", back_populates="user", cascade="all, delete-orphan")
     uploaded_documents = relationship("Document", back_populates="uploader", foreign_keys="Document.uploader_id")
-    media_contributions = relationship("MediaContribution", back_populates="uploader")
+    media_contributions = relationship("MediaContribution", back_populates="uploader", foreign_keys="MediaContribution.uploader_id")
     health_record = relationship("HealthRecord", back_populates="user", uselist=False)

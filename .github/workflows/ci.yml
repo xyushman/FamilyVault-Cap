@@ -22,27 +22,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          # We'll enable npm caching once the frontend package-lock.json is committed
-          # cache: 'npm'
-          # cache-dependency-path: './frontend/package-lock.json'
+          cache: 'npm'
+          cache-dependency-path: './frontend/package-lock.json'
           
-      # The frontend might not be fully scaffolded yet with a package.json in git, 
-      # so we use a conditional run to avoid breaking CI on Day 0.
       - name: Install Dependencies
-        run: |
-          if [ -f "package.json" ]; then
-            npm ci || npm install
-          else
-            echo "No package.json found. Skipping npm install."
-          fi
+        run: npm ci
 
       - name: Run Build
-        run: |
-          if [ -f "package.json" ]; then
-            npm run build --if-present
-          else
-            echo "No package.json found. Skipping build."
-          fi
+        run: npm run build
 
   backend:
     name: Backend (Python)

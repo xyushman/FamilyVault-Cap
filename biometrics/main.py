@@ -5,6 +5,8 @@ import os
 from dotenv import load_dotenv
 
 from r2_client import generate_presigned_upload_url
+from face_processor import face_processor
+from typing import List, Optional, Dict, Any
 
 load_dotenv()
 
@@ -20,6 +22,16 @@ class UploadResponse(BaseModel):
     upload_url: str
     public_url: str
     file_name: str
+
+class MatchRequest(BaseModel):
+    media_id: str
+    r2_url: str
+
+class MatchResponse(BaseModel):
+    media_id: str
+    r2_url: str
+    status: str
+    faces: List[Dict[str, Any]]
 
 @app.get("/health")
 def health_check():
@@ -42,3 +54,20 @@ def get_upload_url(request: UploadRequest):
         
     return url_data
 
+@app.post("/api/v1/biometrics/match", response_model=MatchResponse)
+def match_faces(request: MatchRequest):
+    """
+    Downloads the provided R2 URL, runs multi-face detection using InsightFace,
+    extracts 512D embeddings, and returns cosine similarity matches against the DB.
+    """
+    try:
+        faces_data = face_processor.process_image(request.r2_url)
+        return MatchResponse(
+            media_id=request.media_id,
+            r2_url=request.r2_url,
+            status="processed",
+            faces=faces_data
+        )
+    except Exception as e:
+        print(f"Error during matching: {e}")
+        raise HTTPException(status_code=500, detail=str(e))

@@ -108,6 +108,7 @@ function buildNodes(rawNodes: RawTreeNode[]): Node[] {
       generationStyle[node.data.generation] ?? generationStyle[2];
 
     return {
+<<<<<<< HEAD
       id: node.id,
 
       position: node.position,
@@ -116,6 +117,11 @@ function buildNodes(rawNodes: RawTreeNode[]): Node[] {
         label: node.data.full_name,
       },
 
+=======
+      id: n.id,
+      position: n.position,
+      data: { label: n.data.full_name },
+>>>>>>> origin/develop
       style: {
         ...baseNodeStyle,
 
@@ -192,6 +198,7 @@ export default function FamilyTreePage() {
   const [edges, , onEdgesChange] = useEdgesState(initialEdges);
 
   return (
+<<<<<<< HEAD
     <div className="flex h-[calc(100vh-6rem)] w-full flex-col gap-4">
       {/* ------------------------------------------------------------------ */}
       {/* Header                                                             */}
@@ -205,6 +212,11 @@ export default function FamilyTreePage() {
         <p className="mt-1 text-sm text-muted-foreground">
           Three-generation family relationship graph
         </p>
+=======
+    <div className="flex h-[calc(100vh-6rem)] w-full flex-col gap-2">
+      <div>
+        <h1 className="text-xl font-semibold">{treeData.clan_name ?? "Vance Ancestral Clan"}</h1>
+>>>>>>> origin/develop
       </div>
 
       {/* ------------------------------------------------------------------ */}
