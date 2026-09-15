@@ -354,8 +354,10 @@ export function FamilyExplorer({
     setShowAddPet(false);
   }
 
-  const filteredRecords =
-    selectedId === "all" ? records : records.filter((r) => r.ownerId === selectedId);
+    const filteredRecords =
+    selectedId === "all"
+      ? records.filter((r) => r.visibility !== "PRIVATE_STRICT")
+      : records.filter((r) => r.ownerId === selectedId);
   const filteredReminders =
     selectedId === "all" ? reminders : reminders.filter((r) => r.personId === selectedId);
   const filteredVaccinations =
