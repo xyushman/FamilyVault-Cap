@@ -12,7 +12,7 @@ export default function DashboardLayout({
         <span className="text-xl font-semibold">FamilyVault</span>
         <div className="hidden sm:flex gap-6 text-sm text-muted-foreground">
           <a href="/dashboard">Home</a>
-          <a href="/dashboard/family">Family</a>
+          <a href="/dashboard/nuclear-family">Family</a>
           <a href="/dashboard/inbox">Inbox</a>
         </div>
         <Link href="/sign-in">
