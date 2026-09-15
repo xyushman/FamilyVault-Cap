@@ -64,8 +64,27 @@ async def override_get_db():
             mock_result.scalars.return_value.first.return_value = found_doc or (all_docs[0] if all_docs else None)
             return mock_result
 
+        # 4. Household Members Queries
+        elif "family_memberships" in stmt_str:
+            mock_user = MagicMock()
+            mock_user.id = uuid.UUID("00000000-0000-0000-0000-000000000003")
+            mock_user.full_name = "David Vance"
+            mock_user.gender = "MALE"
+            mock_user.avatar_url = None
+            mock_user.email = "david.vance@gmail.com"
+            mock_user.date_of_birth = None
+
+            mock_membership = MagicMock()
+            mock_membership.id = uuid.uuid4()
+            mock_membership.role = "HEAD"
+            mock_membership.relation_to_head = "Household Head"
+
+            mock_result.all.return_value = [(mock_membership, mock_user)]
+            return mock_result
+
         mock_result.scalars.return_value.all.return_value = []
         mock_result.scalars.return_value.first.return_value = None
+        mock_result.scalar_one_or_none.return_value = uuid.UUID("22222222-2222-2222-2222-222222222222")
         return mock_result
 
     def mock_add(instance):
@@ -241,3 +260,25 @@ def test_vault_document_and_time_capsule_unlock():
     # Delete document
     del_res = client.delete(f"/api/v1/vault/{doc_id}")
     assert del_res.status_code == 200
+
+
+# ==============================================================================
+# 4. HOUSEHOLD MEMBER ROSTER TESTS
+# ==============================================================================
+
+def test_household_members_roster():
+    household_id = "22222222-2222-2222-2222-222222222222"
+    res = client.get(f"/api/v1/users/household/{household_id}/members")
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert len(data) >= 1
+    assert data[0]["name"] == "David Vance"
+    assert data[0]["role"] == "Head"
+    assert data[0]["initials"] == "DV"
+
+    alias_res = client.get("/api/v1/household/members")
+    assert alias_res.status_code == 200
+    alias_data = alias_res.json()["data"]
+    assert len(alias_data) >= 1
+    assert alias_data[0]["name"] == "David Vance"
+

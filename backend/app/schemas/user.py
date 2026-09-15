@@ -25,3 +25,21 @@ class UserResponse(UserBase):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class HouseholdMemberResponse(BaseModel):
+    id: UUID
+    user_id: Optional[UUID] = None
+    name: str
+    role: str
+    relation_to_head: Optional[str] = None
+    initials: str
+    accent: str = "chart-1"
+    species: Optional[str] = None
+    avatar_url: Optional[str] = None
+    email: Optional[str] = None
+    date_of_birth: Optional[date] = None
+    is_pet: bool = False
+
+    model_config = ConfigDict(from_attributes=True)
+
