@@ -11,6 +11,7 @@ import {
   type Node,
   type Edge,
 } from "@xyflow/react";
+
 import "@xyflow/react/dist/style.css";
 
 import treeData from "@/contracts/graph-tree-response.json";
@@ -31,7 +32,10 @@ type RawTreeNode = {
   id: string;
   type: string;
   data: FamilyMemberData;
-  position: { x: number; y: number };
+  position: {
+    x: number;
+    y: number;
+  };
 };
 
 type RawTreeEdge = {
@@ -43,99 +47,206 @@ type RawTreeEdge = {
   animated?: boolean;
 };
 
+/* -------------------------------------------------------------------------- */
+/* Node styling                                                               */
+/* -------------------------------------------------------------------------- */
+
 const baseNodeStyle = {
-  borderRadius: 8,
-  padding: "10px 14px",
+  minWidth: 165,
+  padding: "12px 16px",
+  borderRadius: 12,
+
+  fontFamily: "system-ui, sans-serif",
   fontSize: 13,
   fontWeight: 500,
-  fontFamily: "system-ui, sans-serif",
-  minWidth: 150,
+
   textAlign: "center" as const,
+
+  background: "var(--card)",
+  color: "var(--foreground)",
+
+  border: "1px solid var(--border)",
+
+  boxShadow:
+    "0 2px 8px color-mix(in srgb, var(--foreground) 8%, transparent)",
 };
 
-// Safe, hardcoded colors (not theme CSS vars, which don't render reliably
-// in this project's setup) — clean slate/blue palette.
-const generationStyle: Record<number, { background: string; border: string; color: string }> = {
-  1: { background: "#e0f2fe", border: "#0284c7", color: "#0c4a6e" },
-  2: { background: "#f1f5f9", border: "#64748b", color: "#1e293b" },
-  3: { background: "#f0fdf4", border: "#16a34a", color: "#14532d" },
+const generationStyle: Record<
+  number,
+  {
+    background: string;
+    border: string;
+  }
+> = {
+  1: {
+    background: "var(--card)",
+    border: "2px solid var(--primary)",
+  },
+
+  2: {
+    background: "var(--card)",
+    border: "1px solid var(--border)",
+  },
+
+  3: {
+    background: "var(--muted)",
+    border: "1px solid var(--border)",
+  },
 };
 
-// Display-only name mapping — swaps the mock contract's placeholder names
-// for Indian family names on screen. The underlying contract data
-// (IDs, structure) is untouched so it still matches the shared API schema.
-const displayNameMap: Record<string, string> = {
-  "Arthur Vance": "Ramesh Sharma",
-  "Eleanor Vance": "Kamla Sharma",
-  "David Vance": "Rajesh Sharma",
-  "Sarah Vance": "Anjali Sharma",
-  "Michael Vance": "Suresh Sharma",
-  "Clara Vance": "Meena Sharma",
-  "Robert Vance": "Vikram Sharma",
-  "Lucas Vance": "Aarav Sharma",
-  "Sophia Vance": "Ananya Sharma",
-  "Emma Vance": "Diya Sharma",
-};
+/* -------------------------------------------------------------------------- */
+/* Convert contract nodes to React Flow nodes                                 */
+/* -------------------------------------------------------------------------- */
 
 function buildNodes(rawNodes: RawTreeNode[]): Node[] {
-  return rawNodes.map((n) => {
-    const gen = generationStyle[n.data.generation] ?? generationStyle[2];
+  return rawNodes.map((node) => {
+    const generation =
+      generationStyle[node.data.generation] ?? generationStyle[2];
+
     return {
-      id: n.id,
-      position: n.position,
-      data: { label: n.data.full_name },
+      id: node.id,
+
+      position: node.position,
+
+      data: {
+        label: node.data.full_name,
+      },
+
       style: {
         ...baseNodeStyle,
-        background: gen.background,
-        border: `1.5px solid ${gen.border}`,
-        color: gen.color,
+
+        background: generation.background,
+        border: generation.border,
       },
     };
   });
 }
 
+/* -------------------------------------------------------------------------- */
+/* Convert contract edges to React Flow edges                                  */
+/* -------------------------------------------------------------------------- */
+
 function buildEdges(rawEdges: RawTreeEdge[]): Edge[] {
-  return rawEdges.map((e) => ({
-    id: e.id,
-    source: e.source,
-    target: e.target,
-    type: e.type,
-    animated: e.animated ?? false,
-    style: { stroke: "#64748b", strokeWidth: 2 },
+  return rawEdges.map((edge) => ({
+    id: edge.id,
+
+    source: edge.source,
+    target: edge.target,
+
+    type: "smoothstep",
+
+    animated: edge.animated ?? false,
+
+    label: edge.label,
+
+    style: {
+      stroke: "var(--muted-foreground)",
+      strokeWidth: 1.8,
+    },
+
+    labelStyle: {
+      fill: "var(--muted-foreground)",
+      fontSize: 10,
+      fontWeight: 500,
+    },
+
+    labelBgStyle: {
+      fill: "var(--card)",
+      fillOpacity: 0.95,
+    },
+
+    labelBgPadding: [5, 3] as [number, number],
+
+    labelBgBorderRadius: 5,
   }));
 }
+
+/* -------------------------------------------------------------------------- */
+/* Family Tree Page                                                           */
+/* -------------------------------------------------------------------------- */
 
 export default function FamilyTreePage() {
   const initialNodes = useMemo(
     () => buildNodes(treeData.nodes as RawTreeNode[]),
     []
   );
+
   const initialEdges = useMemo(
     () => buildEdges(treeData.edges as RawTreeEdge[]),
     []
   );
 
   const [nodes, , onNodesChange] = useNodesState(initialNodes);
+
   const [edges, , onEdgesChange] = useEdgesState(initialEdges);
 
   return (
-    <div className="flex h-[calc(100vh-6rem)] w-full flex-col gap-2">
-      <div>
-        <h1 className="text-xl font-semibold">{treeData.clan_name ?? "Vance Ancestral Clan"}</h1>
+    <div className="flex h-[calc(100vh-6rem)] w-full flex-col gap-4">
+      {/* ------------------------------------------------------------------ */}
+      {/* Header                                                             */}
+      {/* ------------------------------------------------------------------ */}
+
+      <div className="shrink-0">
+        <h1 className="text-xl font-semibold tracking-tight">
+          {treeData.clan_name ?? "Family Tree"}
+        </h1>
+
+        <p className="mt-1 text-sm text-muted-foreground">
+          Three-generation family relationship graph
+        </p>
       </div>
-      <div className="flex-1 rounded-lg border">
+
+      {/* ------------------------------------------------------------------ */}
+      {/* React Flow Canvas                                                   */}
+      {/* ------------------------------------------------------------------ */}
+
+      <div
+        className="
+          min-h-0
+          flex-1
+          overflow-hidden
+          rounded-xl
+          border
+          border-border
+          bg-background
+          shadow-sm
+        "
+      >
         <ReactFlow
           nodes={nodes}
           edges={edges}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           fitView
+          fitViewOptions={{
+            padding: 0.2,
+          }}
           minZoom={0.2}
           maxZoom={2}
+          nodesDraggable
+          nodesConnectable={false}
+          elementsSelectable
+          defaultEdgeOptions={{
+            type: "smoothstep",
+
+            style: {
+              stroke: "var(--muted-foreground)",
+              strokeWidth: 1.8,
+            },
+          }}
         >
-          <Background />
+          <Background
+            color="var(--border)"
+            gap={24}
+            size={1}
+          />
+
           <Controls />
-          <MiniMap />
+
+          <MiniMap
+            nodeColor="var(--muted-foreground)"
+            maskColor="var(--background)"
+          />
         </ReactFlow>
       </div>
     </div>
