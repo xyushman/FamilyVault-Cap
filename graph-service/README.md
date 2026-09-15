@@ -26,7 +26,20 @@ uvicorn main:app --reload --port 8001
 
 Visit `http://localhost:8001/health` — should return `{"status": "ok", ...}` if Neo4j credentials are correct.
 
-## Sprint 2 (Riya)
-- Add `/api/graph/tree` endpoint
-- Write Cypher `shortestPath` kinship queries
-- Sync UUIDs against `contracts/schema.sql` users table
+Append:
+
+markdown
+## Sprint 2 Status (completed)
+- `kinship.py` — shortestPath kinship resolution + family branch builder
+- `main.py` — added `/api/graph/tree`, `/api/graph/kinship`, `/api/graph/person`, `/api/graph/relationship`
+- `contracts/graph-tree-response.json` — published contract for Anushka's tree UI
+
+## Test locally
+
+curl "http://localhost:8001/api/graph/tree?person_id=<some-uuid>"
+curl "http://localhost:8001/api/graph/kinship?person_a=<uuid1>&person_b=<uuid2>"
+
+
+## Sprint 3 (Riya)
+- Verify UUID sync with Runeet against all 10 seeded users
+- Support for joint-family-head recursive endpoints
