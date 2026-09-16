@@ -1,3 +1,5 @@
+export const dynamic = 'force-dynamic';
+
 import Link from "next/link";
 import { getFamilyMembers, getPets } from "@/lib/nuclear-family";
 
