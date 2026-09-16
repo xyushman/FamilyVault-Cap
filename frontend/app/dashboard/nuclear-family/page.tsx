@@ -1,37 +1,38 @@
 import { FamilyExplorer } from "@/components/family/family-explorer";
 import {
   getFamilyMembers,
+  getPets,
   getPersonalRecords,
   getHealthReminders,
   getPetVaccinations,
 } from "@/lib/nuclear-family";
 
 export default async function NuclearFamilyPage() {
-  const [members, records, reminders, vaccinations] = await Promise.all([
+  const [members, pets, records, reminders, vaccinations] = await Promise.all([
     getFamilyMembers(),
+    getPets(),
     getPersonalRecords(),
     getHealthReminders(),
     getPetVaccinations(),
   ]);
 
-  const humanCount = members.filter((member) => member.role !== "Pet").length;
-  const petCount = members.filter((member) => member.role === "Pet").length;
-
   return (
     <div className="space-y-6">
       <div>
         <p className="font-mono text-sm text-muted-foreground">
-          FamilyVault / Sharma Household
+          FamilyVault / Vance Household
         </p>
         <h1 className="text-2xl font-semibold mt-1">Nuclear Family</h1>
         <p className="text-sm text-muted-foreground">
-          {humanCount} members · {petCount} pet — personal records, health
+          {members.length} members · {pets.length} pet
+          {pets.length === 1 ? "" : "s"} — personal records, health
           reminders, and vaccination timelines.
         </p>
       </div>
 
       <FamilyExplorer
         members={members}
+        pets={pets}
         records={records}
         reminders={reminders}
         vaccinations={vaccinations}
