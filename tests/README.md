@@ -14,3 +14,7 @@
 
 ## Getting Started
 Refer to [docs/COLLABORATION_PROTOCOL.md](../docs/COLLABORATION_PROTOCOL.md) for branch naming (`feature/ayush-*`) and PR conventions.
+
+# Security & RLS Test Suite
+To run all Row Level Security (RLS) penetration tests against the local database:
+python -m pytest tests/test_rls_policies.py -v
