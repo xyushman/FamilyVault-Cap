@@ -49,4 +49,4 @@ def close_driver():
     global _driver
     if _driver is not None:
         _driver.close()
-        _driver = None
+        _driver = Nones
