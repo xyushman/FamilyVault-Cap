@@ -22,3 +22,7 @@ python -m pytest tests/test_rls_policies.py -v
 ## Biometric Edge-Case & Boundary Test Suite
 Run all boundary threshold (0.849 vs 0.850), zero-face detection, multi-person routing, and persistence tests:
 python -m pytest tests/test_biometric_edgecases.py -v
+
+## Cross-Database Orphan Detection Script
+Assert 100% 1-to-1 UUIDv4 parity between PostgreSQL and Neo4j graph tree nodes:
+python -m pytest tests/test_crossdb_orphan_detection.py -v
