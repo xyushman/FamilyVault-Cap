@@ -70,3 +70,5 @@ stash/
 !frontend/lib/
 !frontend/lib/**
 
+# Antigravity / GSD Planning
+.planning/
