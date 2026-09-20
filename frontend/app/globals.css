@@ -45,6 +45,20 @@
     --radius-2xl: calc(var(--radius) * 1.8);
     --radius-3xl: calc(var(--radius) * 2.2);
     --radius-4xl: calc(var(--radius) * 2.6);
+    --color-character-purple: #6727FE;
+    --color-character-orange: #FE8332;
+    --color-character-yellow: #E5C90A;
+    --color-character-dark: #1B1C21;
+    --color-panel-canvas: #E8E8E8;
+    --animate-shake: shake 400ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
 }
 
 :root {

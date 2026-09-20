@@ -1,6 +1,7 @@
 from fastapi import FastAPI, HTTPException
 
 from db import get_driver, NEO4J_DATABASE, run_schema_init
+from schemas import PersonIn
 import kinship
 
 app = FastAPI(title="FamilyVault Graph Service")
@@ -17,36 +18,59 @@ def health():
 
 
 @app.post("/api/graph/person")
-def create_person(person_id: str, name: str):
+def create_person(person: PersonIn):
     """
-    Creates or updates a :Person node. person_id MUST be the same UUID as
-    users.id in Postgres — called by Runeet's seed script / signup flow,
+    Creates or updates a :Person node carrying every field the tree
+    contract's node.data object needs, plus clan_id/clan_name and an
+    optional pinned canvas position. person_id MUST be the same UUID as
+    users.id in Postgres -- called by Runeet's seed script / signup flow,
     never generates its own ID.
     """
     driver = get_driver()
 
     def _create(tx):
         result = tx.run(
-            "MERGE (p:Person {id: $id}) "
-            "SET p.name = $name "
-            "RETURN p.id AS id",
-            id=person_id, name=name,
+            """
+            MERGE (p:Person {id: $id})
+            SET p.full_name        = $full_name,
+                p.role              = $role,
+                p.relation_to_head  = $relation_to_head,
+                p.generation        = $generation,
+                p.gender            = $gender,
+                p.birth_date        = $birth_date,
+                p.is_living         = $is_living,
+                p.avatar_url        = $avatar_url,
+                p.nuclear_household = $nuclear_household,
+                p.clan_id           = $clan_id,
+                p.clan_name         = $clan_name,
+                p.position_x        = $position_x,
+                p.position_y        = $position_y
+            RETURN p.id AS id
+            """,
+            id=person.person_id,
+            full_name=person.full_name,
+            role=person.role,
+            relation_to_head=person.relation_to_head,
+            generation=person.generation,
+            gender=person.gender,
+            birth_date=person.birth_date,
+            is_living=person.is_living,
+            avatar_url=person.avatar_url,
+            nuclear_household=person.nuclear_household,
+            clan_id=person.clan_id,
+            clan_name=person.clan_name,
+            position_x=person.position_x,
+            position_y=person.position_y,
         )
         return result.single()
 
     with driver.session(database=NEO4J_DATABASE) as session:
-        # execute_write wraps this in a managed transaction that only
-        # returns once the write is actually committed. session.run()
-        # alone does NOT guarantee that — it's lazy and only commits once
-        # the result is consumed, which is the bug that caused every
-        # "created" person to silently not exist.
+        # execute_write guarantees the write is actually committed before
+        # this returns -- session.run() alone does not.
         record = session.execute_write(_create)
 
     if record is None:
-        # MERGE ... RETURN always produces a row on success, so landing
-        # here means the write genuinely failed — fail loudly instead of
-        # returning a hardcoded "created" dict that Neo4j never confirmed.
-        raise HTTPException(status_code=500, detail=f"Failed to create person {person_id}")
+        raise HTTPException(status_code=500, detail=f"Failed to create person {person.person_id}")
 
     return {"status": "created", "id": record["id"]}
 
@@ -82,12 +106,10 @@ def create_relationship(
         if parent_id and child_id:
             record = session.execute_write(_create_parent)
             if record is None:
-                # The MATCH found no such parent and/or child, meaning at
-                # least one Person node doesn't exist yet. The earlier
-                # code returned {"status": "created", ...} unconditionally
-                # here too — a second copy of the same "assume success"
-                # bug, just triggered by a failed MATCH instead of a lazy
-                # write. Surface it instead of hiding it.
+                # The MATCH found no such parent and/or child -- meaning
+                # at least one Person node doesn't exist yet. Fail loudly
+                # instead of returning a "created" status Neo4j never
+                # confirmed.
                 raise HTTPException(
                     status_code=404,
                     detail=(
@@ -117,10 +139,12 @@ def create_relationship(
 
 @app.get("/api/graph/tree")
 def get_tree(person_id: str, max_depth: int = 4):
-    branch = kinship.get_family_branch(person_id, max_depth=max_depth)
-    if branch is None:
+    """Returns {endpoint, clan_id, clan_name, nodes, edges} exactly per
+    contracts/graph-tree-response.json."""
+    tree = kinship.get_family_tree_graph(person_id, max_depth=max_depth)
+    if tree is None:
         raise HTTPException(status_code=404, detail=f"Person {person_id} not found in graph")
-    return branch
+    return tree
 
 
 @app.get("/api/graph/kinship")

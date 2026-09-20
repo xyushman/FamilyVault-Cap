@@ -61,6 +61,12 @@ Thumbs.db
 # Project context
 .context
 
+# Scratch & Temporary Analysis Assets
+scratch/
+stash/
+*.mp4
+
 # Frontend lib folder (shadcn utils) - not a Python build artifact
 !frontend/lib/
 !frontend/lib/**
+
