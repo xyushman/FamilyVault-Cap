@@ -18,3 +18,7 @@ Refer to [docs/COLLABORATION_PROTOCOL.md](../docs/COLLABORATION_PROTOCOL.md) for
 # Security & RLS Test Suite
 To run all Row Level Security (RLS) penetration tests against the local database:
 python -m pytest tests/test_rls_policies.py -v
+
+## Biometric Edge-Case & Boundary Test Suite
+Run all boundary threshold (0.849 vs 0.850), zero-face detection, multi-person routing, and persistence tests:
+python -m pytest tests/test_biometric_edgecases.py -v
