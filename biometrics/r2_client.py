@@ -21,7 +21,7 @@ def get_r2_client():
         region_name="auto" # R2 uses "auto" for region
     )
 
-def generate_presigned_upload_url(file_name: str, content_type: str, expiration: int = 3600):
+def generate_presigned_upload_url(file_name: str, content_type: str, expiration: int = 900):
     """
     Generates a pre-signed PUT URL for uploading a file to R2.
     Returns the signed URL and the public CDN URL where the file will be accessible.

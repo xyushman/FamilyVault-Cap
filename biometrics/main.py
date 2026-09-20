@@ -14,6 +14,9 @@ PORT = int(os.getenv("PORT", 8002))
 
 app = FastAPI(title="FamilyVault Biometrics Service")
 
+MOCK_INBOX = []
+MOCK_TIMELINE = []
+
 class UploadRequest(BaseModel):
     file_name: str
     content_type: str
@@ -26,6 +29,7 @@ class UploadResponse(BaseModel):
 class MatchRequest(BaseModel):
     media_id: str
     r2_url: str
+    media_type: str = "image"
 
 class MatchResponse(BaseModel):
     media_id: str
@@ -59,15 +63,39 @@ def match_faces(request: MatchRequest):
     """
     Downloads the provided R2 URL, runs multi-face detection using InsightFace,
     extracts 512D embeddings, and returns cosine similarity matches against the DB.
+    Also handles smart routing to Timeline or Inbox.
     """
     try:
-        faces_data = face_processor.process_image(request.r2_url)
+        faces_data = []
+        status = "processed"
+        routed_to = "inbox"
+
+        if request.media_type in ["video", "audio"]:
+            MOCK_INBOX.append({"media_id": request.media_id, "r2_url": request.r2_url, "media_type": request.media_type, "faces": []})
+        else:
+            faces_data = face_processor.process_image(request.r2_url)
+            
+            # Routing logic
+            if len(faces_data) > 1 or any(face.get("action_required", False) for face in faces_data):
+                MOCK_INBOX.append({"media_id": request.media_id, "r2_url": request.r2_url, "media_type": request.media_type, "faces": faces_data})
+            else:
+                routed_to = "timeline"
+                MOCK_TIMELINE.append({"media_id": request.media_id, "r2_url": request.r2_url, "media_type": request.media_type, "faces": faces_data})
+
         return MatchResponse(
             media_id=request.media_id,
             r2_url=request.r2_url,
-            status="processed",
+            status=f"{status} - routed to {routed_to}",
             faces=faces_data
         )
     except Exception as e:
         print(f"Error during matching: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/v1/biometrics/inbox")
+def get_inbox():
+    return {"pending_items": MOCK_INBOX}
+
+@app.get("/api/v1/biometrics/timeline")
+def get_timeline():
+    return {"published_items": MOCK_TIMELINE}
