@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 from sqlalchemy import Column, String, Text, Numeric, Date, ForeignKey, DateTime
-from sqlalchemy.dialects.postgresql import UUID, JSONB
+from sqlalchemy.dialects.postgresql import UUID, JSONB, ENUM
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 from app.models.base import TimestampMixin
@@ -13,7 +13,11 @@ class Pet(Base, TimestampMixin):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     nuclear_family_id = Column(UUID(as_uuid=True), ForeignKey("nuclear_families.id", ondelete="CASCADE"), nullable=False, index=True)
     name = Column(String(100), nullable=False)
-    pet_type = Column(String(50), default="DOG", nullable=False)
+    pet_type = Column(
+        ENUM("DOG", "CAT", "BIRD", "OTHER", name="pet_type", create_type=False),
+        default="DOG",
+        nullable=False,
+    )
     breed = Column(String(100), nullable=True)
     date_of_birth = Column(Date, nullable=True)
     microchip_number = Column(String(100), nullable=True)
