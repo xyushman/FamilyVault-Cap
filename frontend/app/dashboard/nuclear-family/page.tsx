@@ -8,6 +8,7 @@ import {
   getHealthReminders,
   getPetVaccinations,
 } from "@/lib/nuclear-family";
+import { MediaUploadWidget } from "@/components/family/media-upload";
 
 export default async function NuclearFamilyPage() {
   const [members, pets, records, reminders, vaccinations] = await Promise.all([
@@ -39,6 +40,8 @@ export default async function NuclearFamilyPage() {
         reminders={reminders}
         vaccinations={vaccinations}
       />
+
+      <MediaUploadWidget />
     </div>
   );
 }

@@ -16,6 +16,7 @@ app = FastAPI(title="FamilyVault Biometrics Service")
 
 MOCK_INBOX = []
 MOCK_TIMELINE = []
+MOCK_VAULT = []
 
 class UploadRequest(BaseModel):
     file_name: str
@@ -70,13 +71,18 @@ def match_faces(request: MatchRequest):
         status = "processed"
         routed_to = "inbox"
 
-        if request.media_type in ["video", "audio"]:
-            MOCK_INBOX.append({"media_id": request.media_id, "r2_url": request.r2_url, "media_type": request.media_type, "faces": []})
+        if request.media_type != "image":
+            routed_to = "vault"
+            MOCK_VAULT.append({"media_id": request.media_id, "r2_url": request.r2_url, "media_type": request.media_type, "faces": []})
         else:
             faces_data = face_processor.process_image(request.r2_url)
             
             # Routing logic
-            if len(faces_data) > 1 or any(face.get("action_required", False) for face in faces_data):
+            if len(faces_data) == 0:
+                routed_to = "inbox"
+                MOCK_INBOX.append({"media_id": request.media_id, "r2_url": request.r2_url, "media_type": request.media_type, "faces": faces_data})
+            elif len(faces_data) > 1 or any(face.get("action_required", False) for face in faces_data):
+                routed_to = "inbox"
                 MOCK_INBOX.append({"media_id": request.media_id, "r2_url": request.r2_url, "media_type": request.media_type, "faces": faces_data})
             else:
                 routed_to = "timeline"
@@ -99,3 +105,7 @@ def get_inbox():
 @app.get("/api/v1/biometrics/timeline")
 def get_timeline():
     return {"published_items": MOCK_TIMELINE}
+
+@app.get("/api/v1/biometrics/vault")
+def get_vault():
+    return {"vault_items": MOCK_VAULT}
