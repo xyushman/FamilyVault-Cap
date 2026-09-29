@@ -1,6 +1,6 @@
 import uuid
 from sqlalchemy import Column, String, Text, ForeignKey, DateTime
-from sqlalchemy.dialects.postgresql import UUID, JSONB
+from sqlalchemy.dialects.postgresql import UUID, JSONB, ENUM
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 from app.models.base import TimestampMixin
@@ -22,7 +22,12 @@ class MediaContribution(Base, TimestampMixin):
     confidence_scores = Column(JSONB, default=dict, nullable=False)  # Map: { "<UUID>": 0.94 }
 
     # Inbox Workflow Status
-    status = Column(String(50), default="PENDING_INBOX", nullable=False, index=True)  # PENDING_INBOX, AUTO_PUBLISHED, REJECTED
+    status = Column(
+        ENUM("PENDING_INBOX", "AUTO_PUBLISHED", "REJECTED", name="media_status", create_type=False),
+        default="PENDING_INBOX",
+        nullable=False,
+        index=True,
+    )
     approved_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     approval_timestamp = Column(DateTime(timezone=True), nullable=True)
     rejection_reason = Column(Text, nullable=True)

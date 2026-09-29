@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 from sqlalchemy import Column, String, Text, Boolean, ForeignKey, DateTime
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import UUID, ENUM
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 from app.models.base import TimestampMixin
@@ -44,8 +44,16 @@ class FamilyMembership(Base):
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     joint_family_id = Column(UUID(as_uuid=True), ForeignKey("joint_families.id", ondelete="CASCADE"), nullable=False, index=True)
     nuclear_family_id = Column(UUID(as_uuid=True), ForeignKey("nuclear_families.id", ondelete="CASCADE"), nullable=False, index=True)
-    role = Column(String(50), default="MEMBER", nullable=False)  # ADMIN, MEMBER, CHILD, VIEWER
-    relation_to_head = Column(String(50), default="EXTENDED", nullable=False)
+    role = Column(
+        ENUM("ADMIN", "MEMBER", "CHILD", "VIEWER", name="user_role", create_type=False),
+        default="MEMBER",
+        nullable=False,
+    )
+    relation_to_head = Column(
+        ENUM("HEAD", "SPOUSE", "CHILD", "PARENT", "SIBLING", "EXTENDED", name="family_relation", create_type=False),
+        default="EXTENDED",
+        nullable=False,
+    )
     is_emergency_contact = Column(Boolean, default=False, nullable=False)
     joined_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
 

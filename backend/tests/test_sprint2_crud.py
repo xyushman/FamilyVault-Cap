@@ -64,23 +64,74 @@ async def override_get_db():
             mock_result.scalars.return_value.first.return_value = found_doc or (all_docs[0] if all_docs else None)
             return mock_result
 
-        # 4. Household Members Queries
+        # 4. Household Members & Clan Sync Queries
         elif "family_memberships" in stmt_str:
+            if "nuclear_families" in stmt_str:
+                from scripts.seed import PERSON_IDS, JOINT_FAMILY_ID, NUCLEAR_A_ID, NUCLEAR_B_ID
+                from datetime import date
+                sync_personas = [
+                    ("arthur", "Arthur Vance", "ADMIN", "HEAD", 1, "male", date(1948, 3, 15), "Patriarchal Household", NUCLEAR_A_ID),
+                    ("eleanor", "Eleanor Vance", "ADMIN", "SPOUSE", 1, "female", date(1952, 8, 22), "Patriarchal Household", NUCLEAR_A_ID),
+                    ("david", "David Vance", "MEMBER", "CHILD", 2, "male", date(1975, 11, 10), "Nuclear Household A", NUCLEAR_A_ID),
+                    ("sarah", "Sarah Vance", "MEMBER", "SPOUSE", 2, "female", date(1978, 5, 18), "Nuclear Household A", NUCLEAR_A_ID),
+                    ("michael", "Michael Vance", "MEMBER", "CHILD", 2, "male", date(1980, 2, 14), "Nuclear Household B", NUCLEAR_B_ID),
+                    ("clara", "Clara Vance", "MEMBER", "SPOUSE", 2, "female", date(1982, 9, 30), "Nuclear Household B", NUCLEAR_B_ID),
+                    ("robert", "Robert Vance", "MEMBER", "CHILD", 2, "male", date(1985, 7, 4), "Extended Household", NUCLEAR_A_ID),
+                    ("lucas", "Lucas Vance", "CHILD", "EXTENDED", 3, "male", date(2005, 6, 12), "Nuclear Household A", NUCLEAR_A_ID),
+                    ("sophia", "Sophia Vance", "CHILD", "EXTENDED", 3, "female", date(2008, 11, 20), "Nuclear Household B", NUCLEAR_B_ID),
+                    ("emma", "Emma Vance", "VIEWER", "EXTENDED", 3, "female", date(2012, 1, 8), "Nuclear Household B", NUCLEAR_B_ID),
+                ]
+                sync_rows = []
+                for key, full_name, role, rel, gen, gender, dob, nh, nfid in sync_personas:
+                    u = MagicMock()
+                    u.id = PERSON_IDS[key]
+                    u.full_name = full_name
+                    u.gender = gender
+                    u.avatar_url = None
+                    u.email = f"{key}@familyvault.app"
+                    u.date_of_birth = dob
+
+                    m = MagicMock()
+                    m.id = uuid.uuid4()
+                    m.user_id = u.id
+                    m.joint_family_id = JOINT_FAMILY_ID
+                    m.nuclear_family_id = nfid
+                    m.role = role
+                    m.relation_to_head = rel
+
+                    jf = MagicMock()
+                    jf.id = JOINT_FAMILY_ID
+                    jf.name = "Vance Ancestral Clan"
+
+                    nf = MagicMock()
+                    nf.id = nfid
+                    nf.household_name = nh
+
+                    sync_rows.append((m, u, jf, nf))
+                mock_result.all.return_value = sync_rows
+                return mock_result
+
             mock_user = MagicMock()
             mock_user.id = uuid.UUID("00000000-0000-0000-0000-000000000003")
             mock_user.full_name = "David Vance"
-            mock_user.gender = "MALE"
+            mock_user.gender = "male"
             mock_user.avatar_url = None
             mock_user.email = "david.vance@gmail.com"
             mock_user.date_of_birth = None
 
+            mock_clan = MagicMock()
+            mock_clan.id = uuid.UUID("11111111-1111-1111-1111-111111111111")
+            mock_clan.name = "Vance Ancestral Clan"
+
             mock_membership = MagicMock()
             mock_membership.id = uuid.uuid4()
+            mock_membership.joint_family_id = mock_clan.id
             mock_membership.role = "HEAD"
             mock_membership.relation_to_head = "Household Head"
 
-            mock_result.all.return_value = [(mock_membership, mock_user)]
+            mock_result.all.return_value = [(mock_membership, mock_user, mock_clan)]
             return mock_result
+
 
         mock_result.scalars.return_value.all.return_value = []
         mock_result.scalars.return_value.first.return_value = None

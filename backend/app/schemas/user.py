@@ -39,7 +39,34 @@ class HouseholdMemberResponse(BaseModel):
     avatar_url: Optional[str] = None
     email: Optional[str] = None
     date_of_birth: Optional[date] = None
+    gender: Optional[str] = None
+    clan_id: Optional[UUID] = None
+    clan_name: Optional[str] = None
+    joint_family_id: Optional[UUID] = None
+    generation: Optional[int] = None
     is_pet: bool = False
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ClanPersonSyncResponse(BaseModel):
+    """
+    1:1 Schema mapping to graph-service PersonIn and contracts/graph-tree-response.json.
+    Enables graph-service to pull person data directly into Neo4j AuraDB.
+    """
+    person_id: UUID
+    full_name: str
+    role: str = "MEMBER"
+    relation_to_head: str = "EXTENDED"
+    generation: int = 1
+    gender: Optional[str] = None
+    birth_date: Optional[str] = None
+    is_living: bool = True
+    avatar_url: Optional[str] = None
+    nuclear_household: Optional[str] = None
+    clan_id: UUID
+    clan_name: str
+
+    model_config = ConfigDict(from_attributes=True)
+
 

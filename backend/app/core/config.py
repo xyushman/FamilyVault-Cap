@@ -37,11 +37,13 @@ class Settings(BaseSettings):
     # Database
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:54322/postgres"
 
-    # Supabase Credentials
+    # Supabase Credentials & Service Keys
     SUPABASE_URL: str = "https://example.supabase.co"
     SUPABASE_ANON_KEY: str = "anon-key-placeholder"
     SUPABASE_SERVICE_ROLE_KEY: str = "service-role-key-placeholder"
+    SERVICE_API_KEY: str = "service-role-key-placeholder"
     SUPABASE_JWT_SECRET: str = "jwt-secret-placeholder"
+
 
     # Cloudflare R2
     R2_ACCOUNT_ID: str = "r2-account-placeholder"
