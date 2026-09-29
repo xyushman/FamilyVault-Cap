@@ -19,6 +19,9 @@ Refer to [docs/COLLABORATION_PROTOCOL.md](../docs/COLLABORATION_PROTOCOL.md) for
 To run all Row Level Security (RLS) penetration tests against the local database:
 python -m pytest tests/test_rls_policies.py -v
 
+
+=======
+
 ## Biometric Edge-Case & Boundary Suite
 Validates the 0.850 auto-publish boundary vs 0.849 inbox routing cutoff, zero-face uploads, multi-person detections, and persistent storage invariance:
 python -m pytest tests/test_biometric_edgecases.py -v
