@@ -44,7 +44,8 @@ def create_person(person: PersonIn):
                 p.clan_id           = $clan_id,
                 p.clan_name         = $clan_name,
                 p.position_x        = $position_x,
-                p.position_y        = $position_y
+                p.position_y        = $position_y,
+                p.gotra              = $gotra
             RETURN p.id AS id
             """,
             id=person.person_id,
@@ -61,6 +62,7 @@ def create_person(person: PersonIn):
             clan_name=person.clan_name,
             position_x=person.position_x,
             position_y=person.position_y,
+            gotra=person.gotra,
         )
         return result.single()
 
@@ -85,6 +87,40 @@ def create_relationship(
     driver = get_driver()
 
     def _create_parent(tx):
+        # Sprint 3 (Riya): paradox / ancestry-cycle validation, run inside
+        # the same transaction as the write so there's no race between
+        # checking and creating.
+        if parent_id == child_id:
+            raise ValueError("A person cannot be their own parent.")
+
+        check = tx.run(
+            """
+            MATCH (parent:Person {id: $pid}), (child:Person {id: $cid})
+            RETURN parent.birth_date AS parentBirthDate,
+                   child.birth_date  AS childBirthDate,
+                   exists((child)-[:PARENT_OF*1..20]->(parent)) AS wouldCreateCycle
+            """,
+            pid=parent_id, cid=child_id,
+        ).single()
+
+        if check is None:
+            return None  # one or both nodes don't exist -- 404 path below
+
+        if check["wouldCreateCycle"]:
+            raise ValueError(
+                f"Cannot make {parent_id} the parent of {child_id}: "
+                f"{child_id} is already an ancestor of {parent_id} -- "
+                "this would create a cycle in the family tree."
+            )
+
+        parent_dob, child_dob = check["parentBirthDate"], check["childBirthDate"]
+        if parent_dob and child_dob and child_dob <= parent_dob:
+            raise ValueError(
+                f"Cannot make {parent_id} the parent of {child_id}: "
+                f"child's birth_date ({child_dob}) is not after "
+                f"parent's birth_date ({parent_dob})."
+            )
+
         result = tx.run(
             "MATCH (a:Person {id: $pid}), (b:Person {id: $cid}) "
             "MERGE (a)-[:PARENT_OF]->(b) "
@@ -94,6 +130,25 @@ def create_relationship(
         return result.single()
 
     def _create_spouse(tx):
+        # A person can't marry their own ancestor or descendant.
+        check = tx.run(
+            """
+            MATCH (a:Person {id: $a}), (b:Person {id: $b})
+            RETURN exists((a)-[:PARENT_OF*1..20]->(b)) OR
+                   exists((b)-[:PARENT_OF*1..20]->(a)) AS wouldBeParadox
+            """,
+            a=spouse_a, b=spouse_b,
+        ).single()
+
+        if check is None:
+            return None
+
+        if check["wouldBeParadox"]:
+            raise ValueError(
+                f"Cannot marry {spouse_a} and {spouse_b}: "
+                "one is a direct ancestor/descendant of the other."
+            )
+
         result = tx.run(
             "MATCH (a:Person {id: $a}), (b:Person {id: $b}) "
             "MERGE (a)-[:MARRIED_TO]-(b) "
@@ -104,7 +159,10 @@ def create_relationship(
 
     with driver.session(database=NEO4J_DATABASE) as session:
         if parent_id and child_id:
-            record = session.execute_write(_create_parent)
+            try:
+                record = session.execute_write(_create_parent)
+            except ValueError as exc:
+                raise HTTPException(status_code=409, detail=str(exc))
             if record is None:
                 # The MATCH found no such parent and/or child -- meaning
                 # at least one Person node doesn't exist yet. Fail loudly
@@ -120,7 +178,10 @@ def create_relationship(
             return {"status": "created", "type": "PARENT_OF", "from": parent_id, "to": child_id}
 
         if spouse_a and spouse_b:
-            record = session.execute_write(_create_spouse)
+            try:
+                record = session.execute_write(_create_spouse)
+            except ValueError as exc:
+                raise HTTPException(status_code=409, detail=str(exc))
             if record is None:
                 raise HTTPException(
                     status_code=404,
@@ -145,6 +206,26 @@ def get_tree(person_id: str, max_depth: int = 4):
     if tree is None:
         raise HTTPException(status_code=404, detail=f"Person {person_id} not found in graph")
     return tree
+
+
+@app.get("/api/graph/persons")
+def list_persons():
+    """Lists every Person node currently in the graph (id + full_name).
+    Backs the Sprint 3 UUID-sync verification script, and doubles as a
+    quick sanity-check for Runeet/Ayush without needing direct DB access."""
+    driver = get_driver()
+
+    def _read(tx):
+        result = tx.run(
+            "MATCH (p:Person) RETURN p.id AS id, p.full_name AS full_name "
+            "ORDER BY p.full_name"
+        )
+        return [{"id": r["id"], "full_name": r["full_name"]} for r in result]
+
+    with driver.session(database=NEO4J_DATABASE) as session:
+        persons = session.execute_read(_read)
+
+    return {"count": len(persons), "persons": persons}
 
 
 @app.get("/api/graph/kinship")
