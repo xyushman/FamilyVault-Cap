@@ -14,6 +14,7 @@ export default function DashboardLayout({
           <a href="/dashboard">Home</a>
           <a href="/dashboard/nuclear-family">Nuclear Family</a>
           <a href="/dashboard/family">Family Tree</a>
+          <a href="/dashboard/inbox">Inbox</a>
         </div>
         <Link href="/sign-in">
           <Button variant="outline" size="sm">

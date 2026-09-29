@@ -20,6 +20,7 @@ import type {
     PetVaccination,
     Visibility,
 } from "@/lib/nuclear-family";
+import { NUCLEAR_FAMILY_ID } from "@/lib/nuclear-family";
 
 const MONTHS = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -358,7 +359,7 @@ export function FamilyExplorer({
             ...prev,
             {
                 id,
-                nuclearFamilyId: "nuclear-a",
+                nuclearFamilyId: NUCLEAR_FAMILY_ID,
                 name,
                 petType: "OTHER",
                 breed: breed || undefined,
