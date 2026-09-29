@@ -1,3 +1,5 @@
+from collections import deque
+
 from db import get_driver, NEO4J_DATABASE
 
 FAMILY_MEMBER_TYPE = "familyMember"
@@ -14,6 +16,7 @@ PERSON_DATA_DEFAULTS = {
     "is_living": True,
     "avatar_url": None,
     "nuclear_household": None,
+    "gotra": None,
 }
 
 GEN_Y_BASE = 50
@@ -93,6 +96,146 @@ def _build_nodes(person_nodes):
     return nodes, name_by_id, clan_id, clan_name
 
 
+def _build_adjacency(edges):
+    """Sprint 3 (Riya): shared helper for kinship classification. Reuses
+    the tree's own edges list rather than re-querying Neo4j."""
+    parents_of = {}    # child_id -> [parent_id, ...]
+    children_of = {}   # parent_id -> [child_id, ...]
+    spouses_of = {}     # person_id -> [spouse_id, ...]
+
+    for e in edges:
+        if e["label"] == "PARENT_OF":
+            parents_of.setdefault(e["target"], []).append(e["source"])
+            children_of.setdefault(e["source"], []).append(e["target"])
+        elif e["label"] == "MARRIED_TO":
+            spouses_of.setdefault(e["source"], []).append(e["target"])
+            spouses_of.setdefault(e["target"], []).append(e["source"])
+
+    return parents_of, children_of, spouses_of
+
+
+def _siblings_of(person_id, parents_of, children_of):
+    """Two people are treated as siblings if they share an immediate
+    parent -- there's no explicit SIBLING_OF edge in the graph."""
+    sibs = set()
+    for parent_id in parents_of.get(person_id, []):
+        for sib in children_of.get(parent_id, []):
+            if sib != person_id:
+                sibs.add(sib)
+    return sibs
+
+
+def _classify_uncle_aunt(parent_gender, target_gender, parent_dob, target_dob):
+    """parent = the root's own parent; target = that parent's sibling.
+    Chacha/Tauji only disambiguate by relative age on the father's side,
+    per standard Hindi kinship terms -- both parties need birth_date set
+    or we can't say which one is older."""
+    if parent_gender == "male" and target_gender == "male":
+        if parent_dob and target_dob:
+            # ISO 'YYYY-MM-DD' strings compare correctly lexicographically
+            return "Tauji" if target_dob < parent_dob else "Chacha"
+        return "Chacha/Tauji"  # father's brother, age unknown
+    if parent_gender == "male" and target_gender == "female":
+        return "Bua"
+    if parent_gender == "female" and target_gender == "male":
+        return "Mama"
+    if parent_gender == "female" and target_gender == "female":
+        return "Masi"
+    return None
+
+
+def _bfs_hops(root_id, target_id, parents_of, children_of, spouses_of):
+    """Fallback hop count for anyone the cultural-term rules below don't
+    cover, walking PARENT_OF/MARRIED_TO as undirected -- same notion of
+    distance as the Cypher shortestPath used by /api/graph/kinship, but
+    computed from data already in hand instead of another round trip."""
+    if root_id == target_id:
+        return 0
+
+    adjacency = {}
+
+    def add_edge(a, b):
+        adjacency.setdefault(a, set()).add(b)
+        adjacency.setdefault(b, set()).add(a)
+
+    for child, parents in parents_of.items():
+        for p in parents:
+            add_edge(p, child)
+    for person, sps in spouses_of.items():
+        for s in sps:
+            add_edge(person, s)
+
+    visited = {root_id}
+    queue = deque([(root_id, 0)])
+    while queue:
+        current, dist = queue.popleft()
+        for neighbor in adjacency.get(current, []):
+            if neighbor == target_id:
+                return dist + 1
+            if neighbor not in visited:
+                visited.add(neighbor)
+                queue.append((neighbor, dist + 1))
+    return None
+
+
+def _compute_kinship_labels(nodes, edges, root_id):
+    """Sprint 3 deliverable (Riya): classifies every node's relationship
+    to root_id, using Indian kinship terms (Chacha/Tauji/Mama/Bua/Masi)
+    where the pattern is unambiguous, and a generic hop-based label
+    otherwise. Returns {node_id: label_string}.
+
+    NOTE: this is a first pass covering parent/child/spouse/sibling and
+    father-/mother-side aunts+uncles -- it does not yet cover
+    grandparents (Dada/Dadi/Nana/Nani), nieces/nephews, or cousins by
+    name. Flag to Anushka before she builds display logic around this:
+    the field is additive (`data.kinship_label`), so it won't break the
+    existing contract, but the exact label set is still growing.
+    """
+    data_by_id = {n["id"]: n["data"] for n in nodes}
+    parents_of, children_of, spouses_of = _build_adjacency(edges)
+
+    root_parents = set(parents_of.get(root_id, []))
+    root_children = set(children_of.get(root_id, []))
+    root_spouses = set(spouses_of.get(root_id, []))
+    root_siblings = _siblings_of(root_id, parents_of, children_of)
+
+    aunts_uncles = {}  # person_id -> which of root's parents they're a sibling of
+    for parent_id in root_parents:
+        for sib in _siblings_of(parent_id, parents_of, children_of):
+            aunts_uncles[sib] = parent_id
+
+    labels = {}
+    for node in nodes:
+        pid = node["id"]
+        gender = data_by_id.get(pid, {}).get("gender")
+
+        if pid == root_id:
+            labels[pid] = "self"
+        elif pid in root_parents:
+            labels[pid] = "father" if gender == "male" else "mother" if gender == "female" else "parent"
+        elif pid in root_children:
+            labels[pid] = "son" if gender == "male" else "daughter" if gender == "female" else "child"
+        elif pid in root_spouses:
+            labels[pid] = "spouse"
+        elif pid in root_siblings:
+            labels[pid] = "brother" if gender == "male" else "sister" if gender == "female" else "sibling"
+        elif pid in aunts_uncles:
+            parent_id = aunts_uncles[pid]
+            parent_data = data_by_id.get(parent_id, {})
+            labels[pid] = _classify_uncle_aunt(
+                parent_data.get("gender"), gender,
+                parent_data.get("birth_date"), data_by_id.get(pid, {}).get("birth_date"),
+            )
+        else:
+            labels[pid] = None
+
+        if labels[pid] is None and pid != root_id:
+            hops = _bfs_hops(root_id, pid, parents_of, children_of, spouses_of)
+            labels[pid] = _label_for_path_length(hops) if hops is not None else None
+
+    return labels
+
+
 def get_family_tree_graph(root_person_id: str, max_depth: int = 4):
     """Builds the {endpoint, clan_id, clan_name, nodes, edges} payload for
     /api/graph/tree, matching contracts/graph-tree-response.json exactly.
@@ -111,10 +254,16 @@ def get_family_tree_graph(root_person_id: str, max_depth: int = 4):
     OPTIONAL MATCH (root)-[:PARENT_OF*1..{max_depth}]->(descendant:Person)
     OPTIONAL MATCH (root)<-[:PARENT_OF*1..{max_depth}]-(ancestor:Person)
     OPTIONAL MATCH (root)-[:MARRIED_TO]-(spouse:Person)
+    OPTIONAL MATCH (root)<-[:PARENT_OF]-(rootParent:Person)-[:PARENT_OF]->(sibling:Person)
+      WHERE sibling <> root
+    OPTIONAL MATCH (root)<-[:PARENT_OF]-(parent2:Person)<-[:PARENT_OF]-(grandparent:Person)-[:PARENT_OF]->(parentSibling:Person)
+      WHERE parentSibling <> parent2
     RETURN root,
-           collect(DISTINCT descendant) AS descendants,
-           collect(DISTINCT ancestor)   AS ancestors,
-           collect(DISTINCT spouse)     AS spouses
+           collect(DISTINCT descendant)    AS descendants,
+           collect(DISTINCT ancestor)      AS ancestors,
+           collect(DISTINCT spouse)        AS spouses,
+           collect(DISTINCT sibling)       AS siblings,
+           collect(DISTINCT parentSibling) AS auntsUncles
     """
 
     def _read_branch(tx):
@@ -134,6 +283,8 @@ def get_family_tree_graph(root_person_id: str, max_depth: int = 4):
         + [n for n in record["descendants"] if n is not None]
         + [n for n in record["ancestors"] if n is not None]
         + [n for n in record["spouses"] if n is not None]
+        + [n for n in record["siblings"] if n is not None]
+        + [n for n in record["auntsUncles"] if n is not None]
     )
 
     seen = set()
@@ -184,6 +335,14 @@ def get_family_tree_graph(root_person_id: str, max_depth: int = 4):
         if rel_type == "MARRIED_TO":
             edge["animated"] = False
         edges.append(edge)
+
+    # Sprint 3: attach each node's cultural kinship term relative to root
+    # (Chacha/Tauji/Mama/Bua/Masi where the pattern is unambiguous, else
+    # a generic hop-based label). Additive field -- doesn't touch any
+    # existing key the contract already defines.
+    kinship_labels = _compute_kinship_labels(nodes, edges, root_person_id)
+    for node in nodes:
+        node["data"]["kinship_label"] = kinship_labels.get(node["id"])
 
     return {
         "endpoint": "GET /api/graph/tree",

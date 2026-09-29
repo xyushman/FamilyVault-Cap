@@ -19,6 +19,7 @@ class PersonIn(BaseModel):
     is_living: bool = True
     avatar_url: Optional[str] = None
     nuclear_household: Optional[str] = None
+    gotra: Optional[str] = None  # patrilineal clan lineage -- Sprint 3
 
     # Every person in the same joint family should be seeded with the
     # same clan_id/clan_name -- the tree endpoint reads these off
