@@ -73,3 +73,8 @@ stash/
 # Antigravity / GSD Planning
 .planning/
 implementation_plan.md
+
+node_modules/
+.next/
+*.tsbuildinfo
+next-env.d.ts
