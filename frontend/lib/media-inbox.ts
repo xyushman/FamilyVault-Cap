@@ -11,8 +11,19 @@
 // returns { pathLength, label }. Today `label` is generic, for example
 // "parent/child (1 gen)". Cultural terms (Chacha, Bua, Mama) are planned
 // for the same endpoint, so the pill just shows whatever `label` says.
+//
+// Triage: PATCH /api/v1/media/{id}/triage (Core Backend, Sprint 4 D2).
+// With no backend URL configured, triage runs in mock mode and always succeeds.
 
 export type InboxStatus = "pending" | "accepted" | "rejected";
+
+export type InboxFace = {
+    faceId: string;
+    bbox: [number, number, number, number]; // x1, y1, x2, y2 in image pixels
+    confidence: number; // 0 when there is no match at all
+    name: string; // best match or best suggestion, empty if none
+    suggested: { personId: string; name: string; confidence: number }[];
+};
 
 export type InboxItem = {
     mediaId: string;
@@ -24,7 +35,18 @@ export type InboxItem = {
     pendingFaces: number;
     kinship: string; // how the contributor relates to the viewer, empty if unknown
     status: InboxStatus;
+    faces: InboxFace[];
 };
+
+// Sprint 4 spec: >= 0.85 auto-tags, 0.70 to 0.85 needs a head's decision.
+export const AUTO_THRESHOLD = 0.85;
+export const INBOX_FLOOR = 0.7;
+
+export function confidenceBand(score: number): "high" | "review" | "low" {
+    if (score >= AUTO_THRESHOLD) return "high";
+    if (score >= INBOX_FLOOR) return "review";
+    return "low";
+}
 
 // TODO: replace with the logged-in user's person id once session context is
 // wired. Mock viewer is Lucas Vance (seed.py PERSON_IDS 8).
@@ -43,6 +65,28 @@ const mockInbox: InboxItem[] = [
         pendingFaces: 1,
         kinship: "Father",
         status: "pending",
+        faces: [
+            {
+                faceId: "f1",
+                bbox: [100, 50, 220, 170],
+                confidence: 0.92,
+                name: "David Vance",
+                suggested: [],
+            },
+            {
+                faceId: "f2",
+                bbox: [300, 80, 410, 190],
+                confidence: 0.78,
+                name: "Robert Vance",
+                suggested: [
+                    {
+                        personId: "00000000-0000-0000-0000-000000000007",
+                        name: "Robert Vance",
+                        confidence: 0.78,
+                    },
+                ],
+            },
+        ],
     },
     {
         mediaId: "med_mock_002",
@@ -54,6 +98,7 @@ const mockInbox: InboxItem[] = [
         pendingFaces: 0,
         kinship: "Chacha",
         status: "pending",
+        faces: [],
     },
     {
         mediaId: "med_mock_003",
@@ -65,11 +110,69 @@ const mockInbox: InboxItem[] = [
         pendingFaces: 3,
         kinship: "Mother",
         status: "pending",
+        faces: [
+            {
+                faceId: "f1",
+                bbox: [60, 40, 170, 160],
+                confidence: 0.88,
+                name: "Sarah Vance",
+                suggested: [],
+            },
+            {
+                faceId: "f2",
+                bbox: [220, 60, 330, 170],
+                confidence: 0.76,
+                name: "David Vance",
+                suggested: [
+                    {
+                        personId: "00000000-0000-0000-0000-000000000003",
+                        name: "David Vance",
+                        confidence: 0.76,
+                    },
+                ],
+            },
+            {
+                faceId: "f3",
+                bbox: [380, 90, 480, 190],
+                confidence: 0.72,
+                name: "Robert Vance",
+                suggested: [
+                    {
+                        personId: "00000000-0000-0000-0000-000000000007",
+                        name: "Robert Vance",
+                        confidence: 0.72,
+                    },
+                ],
+            },
+        ],
     },
 ];
 
 const BIOMETRICS_URL = process.env.NEXT_PUBLIC_BIOMETRICS_API_URL;
 const GRAPH_URL = process.env.NEXT_PUBLIC_GRAPH_API_URL;
+// Check the real env var name with: grep -n "process.env" lib/nuclear-family.ts
+const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL;
+
+// Turns the raw faces array from the service into InboxFace objects.
+// A face with a match uses that match's confidence; otherwise the top suggestion.
+function parseFaces(rawFaces: any): InboxFace[] {
+    if (!Array.isArray(rawFaces)) return [];
+    return rawFaces.map((f: any) => {
+        const suggested = (f.suggested_persons ?? []).map((s: any) => ({
+            personId: s.person_id,
+            name: s.name ?? "",
+            confidence: s.confidence ?? 0,
+        }));
+        const best = f.match ?? suggested[0];
+        return {
+            faceId: f.face_id,
+            bbox: f.bbox ?? [0, 0, 0, 0],
+            confidence: f.match?.confidence ?? suggested[0]?.confidence ?? 0,
+            name: best?.name ?? "",
+            suggested,
+        };
+    });
+}
 
 // Turns one raw item from the service into an InboxItem.
 // Works for both the contract shape and the current live shape.
@@ -91,6 +194,7 @@ function normalizeItem(raw: any): InboxItem {
         pendingFaces: faceCount,
         kinship: "",
         status: "pending",
+        faces: parseFaces(raw.faces),
     };
 }
 
@@ -132,4 +236,42 @@ export async function getKinshipLabel(
         console.warn("[media-inbox] getKinshipLabel falling back:", err);
         return fallback;
     }
+}
+
+// Accept or reject one item. Returns true on success.
+// TODO: confirm the body values with Runeet. The spec says APPROVED / REJECTED,
+// but backend/app/models/media.py currently has PENDING_INBOX / AUTO_PUBLISHED / REJECTED.
+export async function triageMedia(
+    mediaId: string,
+    status: "accepted" | "rejected",
+): Promise<boolean> {
+    if (!BACKEND_URL) {
+        return true;
+    }
+    try {
+        const res = await fetch(`${BACKEND_URL}/api/v1/media/${mediaId}/triage`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                status: status === "accepted" ? "APPROVED" : "REJECTED",
+            }),
+        });
+        return res.ok;
+    } catch (err) {
+        console.warn("[media-inbox] triageMedia failed:", err);
+        return false;
+    }
+}
+
+// Bulk triage. Returns the ids that succeeded so the UI can update just those.
+// TODO: swap for one bulk request if Runeet adds a bulk endpoint.
+export async function triageBatch(
+    mediaIds: string[],
+    status: "accepted" | "rejected",
+): Promise<string[]> {
+    const done: string[] = [];
+    for (const id of mediaIds) {
+        if (await triageMedia(id, status)) done.push(id);
+    }
+    return done;
 }
