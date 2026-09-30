@@ -2,7 +2,7 @@
 
 export const dynamic = "force-dynamic";
 
-import { useEffect, useState, useMemo, useCallback } from "react";
+import React, { useEffect, useState, useMemo, useCallback } from "react";
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -17,10 +17,14 @@ import {
   type Node,
   type Edge,
   type NodeProps,
+  type EdgeTypes,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 
 import fallbackTreeData from "@/contracts/graph-tree-response.json";
+import { KinshipPathGlowEdge, type KinshipEdgeData } from "@/components/family/KinshipPathGlow";
+import { PersonDrawer } from "@/components/family/PersonDrawer";
+import { fetchCulturalKinship, type CulturalKinshipResponse } from "@/lib/cultural-kinship";
 
 export type FamilyMemberData = {
   full_name: string;
@@ -191,16 +195,16 @@ function buildNodes(rawNodes: RawTreeNode[]): Node<FamilyMemberData>[] {
   });
 }
 
-function buildEdges(rawEdges: RawTreeEdge[]): Edge[] {
+function buildEdges(rawEdges: RawTreeEdge[]): Edge<KinshipEdgeData>[] {
   return rawEdges.map((e) => ({
     id: e.id,
     source: e.source,
     target: e.target,
     label: e.label,
-    type: e.type || "smoothstep",
+    type: "kinshipPath",
+    data: { isKinshipPath: false },
     animated: e.animated ?? false,
     style: { stroke: "#94a3b8", strokeWidth: 2 },
-    labelStyle: { fill: "#475569", fontSize: 10, fontWeight: 600 },
   }));
 }
 
@@ -210,15 +214,22 @@ function FamilyTreeCanvas() {
   const [loading, setLoading] = useState<boolean>(true);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<FamilyMemberData>>([]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge<KinshipEdgeData>>([]);
 
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedMember, setSelectedMember] = useState<FamilyMemberData | null>(null);
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
+  const [kinshipData, setKinshipData] = useState<CulturalKinshipResponse | null>(null);
 
   const { setCenter } = useReactFlow();
 
   const nodeTypes = useMemo(() => ({ familyMember: FamilyMemberNode }), []);
+  const edgeTypes: EdgeTypes = useMemo(
+    () => ({
+      kinshipPath: KinshipPathGlowEdge,
+    }),
+    []
+  );
 
   const loadTreeData = useCallback(async () => {
     setLoading(true);
@@ -232,22 +243,19 @@ function FamilyTreeCanvas() {
         signal: AbortSignal.timeout(2500),
       });
 
-      if (!res.ok) {
-        throw new Error(`Graph API returned status ${res.status}`);
-      }
-
-      const json = await res.json();
-
-      if (Array.isArray(json.nodes) && Array.isArray(json.edges) && json.nodes.length > 0) {
-        setClanName(json.clan_name || "Vance Ancestral Clan");
-        setNodes(buildNodes(json.nodes));
-        setEdges(buildEdges(json.edges));
-        setDataSource("live");
-        setLoading(false);
-        return;
+      if (res.ok) {
+        const json = await res.json();
+        if (Array.isArray(json.nodes) && Array.isArray(json.edges) && json.nodes.length > 0) {
+          setClanName(json.clan_name || "Vance Ancestral Clan");
+          setNodes(buildNodes(json.nodes));
+          setEdges(buildEdges(json.edges));
+          setDataSource("live");
+          setLoading(false);
+          return;
+        }
       }
     } catch {
-      // Fallback to contract mock
+      // Fallback
     }
 
     setClanName(fallbackTreeData.clan_name ?? "Vance Ancestral Clan");
@@ -260,6 +268,16 @@ function FamilyTreeCanvas() {
   useEffect(() => {
     loadTreeData();
   }, [loadTreeData]);
+
+  useEffect(() => {
+    if (selectedNodeIds.length === 2) {
+      fetchCulturalKinship(selectedNodeIds[0], selectedNodeIds[1]).then((res) => {
+        setKinshipData(res);
+      });
+    } else {
+      setKinshipData(null);
+    }
+  }, [selectedNodeIds]);
 
   const handleSelectMember = (node: Node<FamilyMemberData>) => {
     setCenter(node.position.x + 95, node.position.y + 45, {
@@ -291,16 +309,14 @@ function FamilyTreeCanvas() {
 
       return {
         ...edge,
-        animated: isConnected,
-        style: {
-          stroke: isConnected ? "#a855f7" : "#94a3b8",
-          strokeWidth: isConnected ? 3.5 : 2,
-          opacity: isPathActive && !isConnected ? 0.35 : 1,
-          transition: "all 0.3s ease",
+        data: {
+          ...edge.data,
+          isKinshipPath: isConnected,
+          kinshipLabel: isConnected && kinshipData ? `${kinshipData.term} (${kinshipData.english})` : undefined,
         },
       };
     });
-  }, [edges, selectedNodeIds]);
+  }, [edges, selectedNodeIds, kinshipData]);
 
   const styledNodes = useMemo(() => {
     return nodes.map((node) => ({
@@ -314,7 +330,6 @@ function FamilyTreeCanvas() {
 
   return (
     <div className="flex h-[calc(100vh-6rem)] w-full flex-col gap-2">
-      {/* Top Header Bar */}
       <div className="flex items-center justify-between px-1">
         <div className="flex items-center gap-3">
           <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
@@ -339,10 +354,13 @@ function FamilyTreeCanvas() {
         <div className="flex items-center gap-2">
           {selectedNodeIds.length > 0 && (
             <button
-              onClick={() => setSelectedNodeIds([])}
+              onClick={() => {
+                setSelectedNodeIds([]);
+                setKinshipData(null);
+              }}
               className="rounded-md border border-purple-300 bg-purple-50 px-2.5 py-1.5 text-xs font-medium text-purple-700 hover:bg-purple-100 dark:border-purple-800 dark:bg-purple-950 dark:text-purple-300 dark:hover:bg-purple-900"
             >
-              Clear Kinship Selection ({selectedNodeIds.length})
+              Clear Kinship ({selectedNodeIds.length})
             </button>
           )}
 
@@ -356,9 +374,7 @@ function FamilyTreeCanvas() {
         </div>
       </div>
 
-      {/* Main Canvas Container */}
       <div className="relative flex-1 rounded-lg border border-slate-200 bg-slate-50/50 shadow-inner overflow-hidden dark:border-slate-800 dark:bg-slate-950">
-        {/* Search Bar Overlay */}
         <div className="absolute top-3 left-3 z-10 w-72">
           <div className="rounded-lg border border-slate-300 bg-white/95 px-3 py-1.5 shadow-md backdrop-blur dark:border-slate-700 dark:bg-slate-900/95">
             <input
@@ -398,112 +414,24 @@ function FamilyTreeCanvas() {
               Select a second member to highlight their direct kinship path.
             </div>
           )}
+
+          {selectedNodeIds.length === 2 && kinshipData && (
+            <div className="mt-1.5 rounded-md bg-purple-100 border border-purple-300 p-2 text-xs font-semibold text-purple-900 shadow-md dark:border-purple-700 dark:bg-purple-950 dark:text-purple-200">
+              Kinship: {kinshipData.term} ({kinshipData.english})
+              {kinshipData.gotra && (
+                <div className="text-[10px] font-normal text-purple-700 dark:text-purple-400">
+                  Gotra: {kinshipData.gotra}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* Member Detail Slide-Out Drawer */}
-        {selectedMember && (
-          <aside className="absolute top-0 right-0 z-20 h-full w-84 border-l border-slate-200 bg-white/95 p-5 shadow-2xl backdrop-blur flex flex-col justify-between overflow-y-auto dark:border-slate-800 dark:bg-slate-900/95">
-            <div>
-              <div className="flex items-start justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                    {selectedMember.full_name}
-                  </h2>
-                  <p className="text-xs font-medium text-purple-600 dark:text-purple-400">
-                    Gen {selectedMember.generation} • {selectedMember.relation_to_head}
-                  </p>
-                </div>
-                <button
-                  onClick={() => setSelectedMember(null)}
-                  className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-                  aria-label="Close drawer"
-                >
-                  X
-                </button>
-              </div>
-
-              <div className="mt-4 space-y-3">
-                {/* Emergency Blood Group */}
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-800 dark:bg-slate-800/60">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block dark:text-slate-400">
-                    Blood Group (Emergency)
-                  </span>
-                  <span className="text-sm font-bold text-rose-600 dark:text-rose-400">
-                    {selectedMember.blood_group || "O+"}
-                  </span>
-                </div>
-
-                {/* Medical Alert Dossier */}
-                {selectedMember.health_alerts && selectedMember.health_alerts.length > 0 && (
-                  <div className="rounded-lg border border-rose-200 bg-rose-50 p-2.5 dark:border-rose-900/60 dark:bg-rose-950/40">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 block mb-1 dark:text-rose-300">
-                      Medical Alert Dossier
-                    </span>
-                    <ul className="space-y-1">
-                      {selectedMember.health_alerts.map((alert, idx) => (
-                        <li key={idx} className="text-xs text-rose-900 leading-snug dark:text-rose-200">
-                          - {alert}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {/* Role & Household */}
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-800 dark:bg-slate-800/60">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block dark:text-slate-400">
-                    Role & Household
-                  </span>
-                  <p className="text-xs font-semibold text-slate-800 mt-0.5 dark:text-slate-200">
-                    {selectedMember.role} • {selectedMember.nuclear_household}
-                  </p>
-                  <p className="text-[11px] text-slate-500 capitalize dark:text-slate-400">
-                    {selectedMember.gender} • Born {selectedMember.birth_date}
-                  </p>
-                </div>
-
-                {/* Personal Milestones */}
-                {selectedMember.milestones && selectedMember.milestones.length > 0 && (
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-800 dark:bg-slate-800/60">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1 dark:text-slate-400">
-                      Personal Milestones
-                    </span>
-                    <ul className="space-y-1">
-                      {selectedMember.milestones.map((m, idx) => (
-                        <li key={idx} className="text-xs text-slate-700 dark:text-slate-300">
-                          - {m}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {/* Unlocked Time-Capsule Letters */}
-                {selectedMember.unlocked_letters && selectedMember.unlocked_letters.length > 0 && (
-                  <div className="rounded-lg border border-purple-200 bg-purple-50 p-2.5 dark:border-purple-900/60 dark:bg-purple-950/40">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 block mb-1 dark:text-purple-300">
-                      Unlocked Time-Capsule Letters
-                    </span>
-                    <ul className="space-y-1">
-                      {selectedMember.unlocked_letters.map((letter, idx) => (
-                        <li key={idx} className="text-xs text-purple-900 leading-snug dark:text-purple-200">
-                          - {letter}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <button
-              onClick={() => setSelectedMember(null)}
-              className="mt-4 w-full rounded-md border border-slate-300 bg-white py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-            >
-              Close Details
-            </button>
-          </aside>
-        )}
+        <PersonDrawer
+          member={selectedMember}
+          kinshipInfo={kinshipData}
+          onClose={() => setSelectedMember(null)}
+        />
 
         {loading ? (
           <div className="flex h-full w-full items-center justify-center">
@@ -517,6 +445,7 @@ function FamilyTreeCanvas() {
             nodes={styledNodes}
             edges={styledEdges}
             nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onNodeClick={onNodeClick}
