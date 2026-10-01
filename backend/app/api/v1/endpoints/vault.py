@@ -255,6 +255,88 @@ async def unlock_time_capsule(
     )
 
 
+@router.post("/{doc_id}/sign", response_model=APIResponse[DocumentResponse])
+async def sign_milestone_document(
+    doc_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+) -> APIResponse[DocumentResponse]:
+    """
+    Sprint 5 Multi-Trustee Governance:
+    Record a cryptographic trustee approval signature on a digital will or locked capsule.
+    When required quorum is met, automatically unlocks and transitions to RELEASED.
+    """
+    stmt = select(Document).where(Document.id == doc_id)
+    res = await db.execute(stmt)
+    doc = res.scalars().first()
+
+    if not doc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Document with ID '{doc_id}' not found in vault",
+        )
+
+    approvals = list(doc.trustee_approvals_received or [])
+    signer_id_str = str(current_user.user_id)
+
+    if signer_id_str not in approvals:
+        approvals.append(signer_id_str)
+        doc.trustee_approvals_received = approvals
+
+    if doc.trustee_approvals_required > 0 and len(approvals) >= doc.trustee_approvals_required:
+        doc.capsule_status = "RELEASED"
+    else:
+        doc.capsule_status = "TRUSTEE_PENDING"
+
+    await db.flush()
+    await db.refresh(doc)
+
+    return APIResponse(
+        success=True,
+        message=f"Trustee signature recorded. Quorum: {len(approvals)}/{doc.trustee_approvals_required}",
+        data=DocumentResponse.model_validate(doc),
+    )
+
+
+@router.get("/milestones/badges", response_model=APIResponse[List[dict]])
+async def get_milestone_badges(
+    recipient_id: Optional[UUID] = Query(None, description="Filter milestones by target recipient"),
+    db: AsyncSession = Depends(get_db),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+) -> APIResponse[List[dict]]:
+    """
+    Sprint 5 Milestone Badging Endpoint:
+    Provides badge metadata matching MilestoneNodeBadge.tsx on frontend lineage canvas.
+    """
+    stmt = select(Document).where(Document.capsule_status.isnot(None))
+    if recipient_id:
+        stmt = stmt.where(Document.target_unlock_recipient_id == recipient_id)
+
+    res = await db.execute(stmt)
+    docs = res.scalars().all()
+
+    badges = []
+    for d in docs:
+        is_will = (d.category == "WILL" or (d.trustee_approvals_required and d.trustee_approvals_required > 0))
+        is_released = (d.capsule_status == "RELEASED")
+        badges.append({
+            "id": str(d.id),
+            "title": d.title,
+            "type": "digital_will" if is_will else "time_capsule",
+            "status": "UNLOCKED" if is_released else "SEALED",
+            "unlockDate": d.time_capsule_unlock_at.isoformat() if d.time_capsule_unlock_at else None,
+            "requiredSignatures": d.trustee_approvals_required or (2 if is_will else 0),
+            "currentSignatures": len(d.trustee_approvals_received or []),
+            "targetRecipientId": str(d.target_unlock_recipient_id) if d.target_unlock_recipient_id else None,
+        })
+
+    return APIResponse(
+        success=True,
+        message=f"Retrieved {len(badges)} milestone badges",
+        data=badges,
+    )
+
+
 @router.delete("/{doc_id}", response_model=APIResponse[dict])
 async def delete_document(
     doc_id: UUID,

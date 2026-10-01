@@ -2,7 +2,10 @@ import os
 import cv2
 import numpy as np
 import requests
-from insightface.app import FaceAnalysis
+try:
+    from insightface.app import FaceAnalysis
+except ImportError:
+    FaceAnalysis = None
 from scipy.spatial.distance import cosine
 import uuid
 
@@ -26,6 +29,10 @@ class FaceProcessor:
         return cls._instance
         
     def _initialize(self):
+        if FaceAnalysis is None:
+            print("[FaceProcessor] Notice: insightface library is not installed in this environment.")
+            self.app = None
+            return
         print("Initializing InsightFace model (Buffalo_L)...")
         # buffalo_l is the standard model providing 512D embeddings
         self.app = FaceAnalysis(name='buffalo_l', root='~/.insightface', providers=['CPUExecutionProvider'])

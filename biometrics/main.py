@@ -72,8 +72,10 @@ def match_faces(request: MatchRequest):
         routed_to = "inbox"
 
         if request.media_type != "image":
-            routed_to = "vault"
-            MOCK_VAULT.append({"media_id": request.media_id, "r2_url": request.r2_url, "media_type": request.media_type, "faces": []})
+            routed_to = "inbox"
+            item = {"media_id": request.media_id, "r2_url": request.r2_url, "media_type": request.media_type, "faces": []}
+            MOCK_INBOX.append(item)
+            MOCK_VAULT.append(item)
         else:
             faces_data = face_processor.process_image(request.r2_url)
             
