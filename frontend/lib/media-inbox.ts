@@ -253,7 +253,7 @@ export async function triageMedia(
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-                status: status === "accepted" ? "APPROVED" : "REJECTED",
+                status: status === "accepted" ? "AUTO_PUBLISHED" : "REJECTED",
             }),
         });
         return res.ok;
@@ -269,9 +269,12 @@ export async function triageBatch(
     mediaIds: string[],
     status: "accepted" | "rejected",
 ): Promise<string[]> {
+    const results = await Promise.allSettled(
+        mediaIds.map((id) => triageMedia(id, status)),
+    );
     const done: string[] = [];
-    for (const id of mediaIds) {
-        if (await triageMedia(id, status)) done.push(id);
-    }
+    results.forEach((r, i) => {
+        if (r.status === "fulfilled" && r.value) done.push(mediaIds[i]);
+    });
     return done;
 }
