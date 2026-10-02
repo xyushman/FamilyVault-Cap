@@ -24,7 +24,6 @@ client = TestClient(bio_main.app)
 
 @pytest.fixture(autouse=True)
 def clear_queues():
-    """Reset the mock inbox and timeline before each test run."""
     bio_main.MOCK_INBOX.clear()
     bio_main.MOCK_TIMELINE.clear()
     yield
@@ -33,10 +32,6 @@ def clear_queues():
 
 
 def test_boundary_match_at_threshold_0_850():
-    """
-    Contract Boundary Test:
-    Confidence == 0.850 must be considered an exact strong match and route to timeline.
-    """
     mock_face_result = [{
         "face_id": "face_test_01",
         "bbox": [10, 10, 100, 100],
@@ -53,7 +48,6 @@ def test_boundary_match_at_threshold_0_850():
         response = client.post("/api/v1/biometrics/match", json=payload)
         assert response.status_code == 200
         data = response.json()
-        
         assert "timeline" in data["status"]
         assert len(bio_main.MOCK_TIMELINE) == 1
         assert bio_main.MOCK_TIMELINE[0]["media_id"] == "media_threshold_0850"
@@ -61,10 +55,6 @@ def test_boundary_match_at_threshold_0_850():
 
 
 def test_boundary_rejection_at_threshold_0_849():
-    """
-    Contract Boundary Test:
-    Confidence == 0.849 must fail the auto-publish threshold and route to Media Inbox for manual approval.
-    """
     mock_face_result = [{
         "face_id": "face_test_02",
         "bbox": [10, 10, 100, 100],
@@ -82,7 +72,6 @@ def test_boundary_rejection_at_threshold_0_849():
         response = client.post("/api/v1/biometrics/match", json=payload)
         assert response.status_code == 200
         data = response.json()
-
         assert "inbox" in data["status"]
         assert len(bio_main.MOCK_INBOX) == 1
         assert bio_main.MOCK_INBOX[0]["media_id"] == "media_threshold_0849"
@@ -90,11 +79,6 @@ def test_boundary_rejection_at_threshold_0_849():
 
 
 def test_edge_case_zero_faces_detected():
-    """
-    Edge-Case Test:
-    Uploads with zero faces (e.g., scenery, documents, corrupted uploads)
-    must not fail unhandled.
-    """
     with patch.object(bio_main.face_processor, "process_image", return_value=[]):
         payload = {
             "media_id": "media_zero_face_landscape",
@@ -108,10 +92,6 @@ def test_edge_case_zero_faces_detected():
 
 
 def test_edge_case_multi_person_group_photo():
-    """
-    Edge-Case Test:
-    Group photos with multiple detected faces must route directly to Media Inbox queue.
-    """
     multi_faces = [
         {
             "face_id": "face_group_1",
@@ -136,7 +116,6 @@ def test_edge_case_multi_person_group_photo():
         response = client.post("/api/v1/biometrics/match", json=payload)
         assert response.status_code == 200
         data = response.json()
-
         assert "inbox" in data["status"]
         assert len(data["faces"]) == 2
         assert len(bio_main.MOCK_INBOX) == 1
@@ -145,21 +124,25 @@ def test_edge_case_multi_person_group_photo():
 
 
 def test_persistence_invariance_rejected_media_persists():
-    """
-    Persistence Invariance Test:
-    Rejected/ambiguous media items remain queryable in the sender's private repository/inbox,
-    and are not dropped or permanently deleted.
-    """
-    payload = {
-        "media_id": "media_audio_lore_tape_01",
-        "r2_url": "https://r2.familyvault.internal/grandpa_lore.mp3",
-        "media_type": "audio"
-    }
-    post_res = client.post("/api/v1/biometrics/match", json=payload)
-    assert post_res.status_code == 200
+    mock_rejected_face = [{
+        "face_id": "face_ambiguous_01",
+        "bbox": [15, 15, 80, 80],
+        "match": None,
+        "suggested_persons": [],
+        "action_required": True
+    }]
 
-    inbox_res = client.get("/api/v1/biometrics/inbox")
-    assert inbox_res.status_code == 200
-    pending_items = inbox_res.json()["pending_items"]
-    
-    assert any(item["media_id"] == "media_audio_lore_tape_01" for item in pending_items)
+    with patch.object(bio_main.face_processor, "process_image", return_value=mock_rejected_face):
+        payload = {
+            "media_id": "media_rejected_photo_01",
+            "r2_url": "https://r2.familyvault.internal/unrecognized_person.jpg",
+            "media_type": "image"
+        }
+        post_res = client.post("/api/v1/biometrics/match", json=payload)
+        assert post_res.status_code == 200
+        assert "inbox" in post_res.json()["status"]
+
+        inbox_res = client.get("/api/v1/biometrics/inbox")
+        assert inbox_res.status_code == 200
+        pending_items = inbox_res.json()["pending_items"]
+        assert any(item["media_id"] == "media_rejected_photo_01" for item in pending_items)
