@@ -72,4 +72,7 @@ stash/
 
 # Antigravity / GSD Planning
 .planning/
+# PDF files
+*.pdf
+
 implementation_plan.md

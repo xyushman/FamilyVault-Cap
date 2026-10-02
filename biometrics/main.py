@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 
 from r2_client import generate_presigned_upload_url
 from face_processor import face_processor
+from cluster_engine import cluster_engine
 from typing import List, Optional, Dict, Any
 
 load_dotenv()
@@ -111,3 +112,26 @@ def get_timeline():
 @app.get("/api/v1/biometrics/vault")
 def get_vault():
     return {"vault_items": MOCK_VAULT}
+class DetectAllFacesRequest(BaseModel):
+    media_id: str
+    r2_url: str
+
+class DetectAllFacesResponse(BaseModel):
+    media_id: str
+    faces: List[Dict[str, Any]]
+
+@app.post("/api/v1/biometrics/detect-all-faces", response_model=DetectAllFacesResponse)
+def detect_all_faces(request: DetectAllFacesRequest):
+    """
+    Scans a group photo, detects up to 15 distinct faces using RetinaFace,
+    computes bounding boxes, and extracts 512D ArcFace embeddings for each face crop.
+    """
+    try:
+        faces = cluster_engine.detect_and_cluster(request.r2_url)
+        return DetectAllFacesResponse(
+            media_id=request.media_id,
+            faces=faces
+        )
+    except Exception as e:
+        print(f"Error during detect-all-faces: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
