@@ -2,7 +2,7 @@ name: FamilyVault CI
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "develop", "main" ]
   pull_request:
     branches: [ "develop", "main" ]
 
@@ -34,7 +34,21 @@ jobs:
   backend:
     name: Backend (Python)
     runs-on: ubuntu-latest
-    
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 54322:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -54,6 +68,8 @@ jobs:
           if [ -f "biometrics/requirements.txt" ]; then pip install -r biometrics/requirements.txt; fi
 
       - name: Test with pytest
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:54322/postgres
         run: |
           # Run pytest independently for each python service to avoid import path issues
           for dir in backend graph-service biometrics; do
@@ -62,3 +78,4 @@ jobs:
               (cd "$dir" && PYTHONPATH=. pytest)
             fi
           done
+

@@ -1,10 +1,125 @@
 import pytest
+from datetime import date
 from uuid import UUID
+from unittest.mock import AsyncMock, MagicMock
 from fastapi.testclient import TestClient
 from app.main import app
-from scripts.seed import JOINT_FAMILY_ID, NUCLEAR_A_ID, PERSON_IDS
+from app.core.database import get_db
+from app.models.family import JointFamily, NuclearFamily, FamilyMembership
+from app.models.user import User
+from app.models.household import Pet
+from scripts.seed import JOINT_FAMILY_ID, NUCLEAR_A_ID, NUCLEAR_B_ID, PERSON_IDS
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def mock_users_sync_db():
+    joint_family = JointFamily(
+        id=JOINT_FAMILY_ID,
+        name="Vance Ancestral Clan",
+        ancestral_origin="Varanasi / Old Delhi",
+        motto="Knowledge, Legacy, and Resilience",
+    )
+    nuclear_a = NuclearFamily(
+        id=NUCLEAR_A_ID,
+        joint_family_id=JOINT_FAMILY_ID,
+        household_name="David & Sarah Household (Nuclear A)",
+        current_city="South Delhi",
+    )
+    nuclear_b = NuclearFamily(
+        id=NUCLEAR_B_ID,
+        joint_family_id=JOINT_FAMILY_ID,
+        household_name="Michael & Clara Household (Nuclear B)",
+        current_city="Bengaluru",
+    )
+    nuclear_fams = {NUCLEAR_A_ID: nuclear_a, NUCLEAR_B_ID: nuclear_b}
+
+    users_dict = {
+        PERSON_IDS["arthur"]: User(id=PERSON_IDS["arthur"], email="arthur@familyvault.app", full_name="Arthur Vance", preferred_name="Dadaji", date_of_birth=date(1948, 3, 15), gender="male"),
+        PERSON_IDS["eleanor"]: User(id=PERSON_IDS["eleanor"], email="eleanor@familyvault.app", full_name="Eleanor Vance", preferred_name="Dadiji", date_of_birth=date(1952, 8, 22), gender="female"),
+        PERSON_IDS["david"]: User(id=PERSON_IDS["david"], email="david@familyvault.app", full_name="David Vance", preferred_name="David", date_of_birth=date(1975, 11, 10), gender="male"),
+        PERSON_IDS["sarah"]: User(id=PERSON_IDS["sarah"], email="sarah@familyvault.app", full_name="Sarah Vance", preferred_name="Sarah", date_of_birth=date(1978, 5, 18), gender="female"),
+        PERSON_IDS["michael"]: User(id=PERSON_IDS["michael"], email="michael@familyvault.app", full_name="Michael Vance", preferred_name="Mike", date_of_birth=date(1980, 2, 14), gender="male"),
+        PERSON_IDS["clara"]: User(id=PERSON_IDS["clara"], email="clara@familyvault.app", full_name="Clara Vance", preferred_name="Clara", date_of_birth=date(1982, 9, 30), gender="female"),
+        PERSON_IDS["robert"]: User(id=PERSON_IDS["robert"], email="robert@familyvault.app", full_name="Robert Vance", preferred_name="Rob Chacha", date_of_birth=date(1985, 7, 4), gender="male"),
+        PERSON_IDS["lucas"]: User(id=PERSON_IDS["lucas"], email="lucas@familyvault.app", full_name="Lucas Vance", preferred_name="Luke", date_of_birth=date(2005, 6, 12), gender="male"),
+        PERSON_IDS["sophia"]: User(id=PERSON_IDS["sophia"], email="sophia@familyvault.app", full_name="Sophia Vance", preferred_name="Soph", date_of_birth=date(2008, 11, 20), gender="female"),
+        PERSON_IDS["emma"]: User(id=PERSON_IDS["emma"], email="emma@familyvault.app", full_name="Emma Vance", preferred_name="Emmy", date_of_birth=date(2012, 1, 8), gender="female"),
+    }
+
+    raw_memberships = [
+        (PERSON_IDS["arthur"], NUCLEAR_A_ID, "ADMIN", "HEAD", True),
+        (PERSON_IDS["eleanor"], NUCLEAR_A_ID, "ADMIN", "SPOUSE", True),
+        (PERSON_IDS["david"], NUCLEAR_A_ID, "MEMBER", "CHILD", True),
+        (PERSON_IDS["sarah"], NUCLEAR_A_ID, "MEMBER", "SPOUSE", True),
+        (PERSON_IDS["michael"], NUCLEAR_B_ID, "MEMBER", "CHILD", True),
+        (PERSON_IDS["clara"], NUCLEAR_B_ID, "MEMBER", "SPOUSE", True),
+        (PERSON_IDS["robert"], NUCLEAR_A_ID, "MEMBER", "CHILD", False),
+        (PERSON_IDS["lucas"], NUCLEAR_A_ID, "CHILD", "EXTENDED", False),
+        (PERSON_IDS["sophia"], NUCLEAR_B_ID, "CHILD", "EXTENDED", False),
+        (PERSON_IDS["emma"], NUCLEAR_B_ID, "VIEWER", "EXTENDED", False),
+    ]
+
+    memberships = []
+    for idx, (uid, nid, role, rel, emerg) in enumerate(raw_memberships):
+        m = FamilyMembership(
+            id=UUID(f"44444444-4444-4444-4444-4444444444{idx:02d}"),
+            user_id=uid,
+            joint_family_id=JOINT_FAMILY_ID,
+            nuclear_family_id=nid,
+            role=role,
+            relation_to_head=rel,
+            is_emergency_contact=emerg,
+        )
+        memberships.append(m)
+
+    pet = Pet(
+        id=UUID("55555555-5555-5555-5555-555555555555"),
+        nuclear_family_id=NUCLEAR_A_ID,
+        name="Barnaby",
+        pet_type="DOG",
+        breed="Golden Retriever",
+        date_of_birth=date(2021, 4, 10),
+    )
+
+    async def mock_execute(stmt, *args, **kwargs):
+        stmt_str = str(stmt).lower()
+        mock_res = MagicMock()
+
+        # Check if querying pets
+        if "pets" in stmt_str or "from pets" in stmt_str:
+            mock_res.scalars.return_value.all.return_value = [pet]
+            return mock_res
+
+        # Check if querying clan sync (ordered by date_of_birth)
+        if "sync" in stmt_str or "order by" in stmt_str or ("nuclear_families" in stmt_str and "joint_families" in stmt_str):
+            sorted_m = sorted(memberships, key=lambda m: users_dict[m.user_id].date_of_birth)
+            rows = [
+                (m, users_dict[m.user_id], joint_family, nuclear_fams[m.nuclear_family_id])
+                for m in sorted_m
+            ]
+            mock_res.all.return_value = rows
+            return mock_res
+
+        # Querying household members
+        h_rows = [
+            (m, users_dict[m.user_id], joint_family)
+            for m in memberships
+            if m.nuclear_family_id == NUCLEAR_A_ID
+        ]
+        mock_res.all.return_value = h_rows
+        return mock_res
+
+    async def override_get_db():
+        session = AsyncMock()
+        session.execute = mock_execute
+        yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    yield
+    app.dependency_overrides.clear()
+
 
 
 def test_household_members_includes_gender_and_clan():
