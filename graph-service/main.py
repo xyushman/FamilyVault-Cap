@@ -240,3 +240,32 @@ def get_kinship(person_a: str, person_b: str, max_depth: int = 8):
             ),
         )
     return result
+
+
+# ---------------------------------------------------------------------------
+# Sprint 4 — Deliverable 5 (Riya)
+# Path-parameterized rich kinship endpoint.
+# Output contract consumed by Anushka's KinshipPathGlow (D6).
+# ---------------------------------------------------------------------------
+@app.get("/api/graph/kinship/{from_id}/{to_id}")
+def get_kinship_rich(from_id: str, to_id: str, max_depth: int = 8):
+    """Sprint 4 D5 (Riya) — returns the shortest ancestral/marital traversal
+    path between two clan members with:
+      - kinship_label: Indian cultural term (Chacha, Tauji, Mama, Bua, Masi)
+        or a generic hop-based fallback.
+      - path_node_ids: ordered list of Person UUIDs along the path, consumed
+        by Anushka's KinshipPathGlow to highlight the glowing SVG route on
+        the React Flow canvas.
+      - path_edges: ordered list of {source, target, rel_type} dicts.
+      - from_node / to_node: minimal node metadata.
+    """
+    result = kinship.get_kinship_path_rich(from_id, to_id, max_depth=max_depth)
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                f"No path found between {from_id} and {to_id} "
+                "(or one/both Person nodes do not exist in the graph)"
+            ),
+        )
+    return result
