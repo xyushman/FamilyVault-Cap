@@ -304,17 +304,27 @@ CREATE INDEX idx_audit_event ON audit_logs(event_type);
 -- 8. ROW LEVEL SECURITY (RLS) POLICIES — MULTI-TIER TENANT ISOLATION
 -- ==============================================================================
 
--- Enable RLS on all tables
+-- Enable and Force RLS on all tables (prevents table owner and test session bypass)
 ALTER TABLE joint_families ENABLE ROW LEVEL SECURITY;
+ALTER TABLE joint_families FORCE ROW LEVEL SECURITY;
 ALTER TABLE nuclear_families ENABLE ROW LEVEL SECURITY;
+ALTER TABLE nuclear_families FORCE ROW LEVEL SECURITY;
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users FORCE ROW LEVEL SECURITY;
 ALTER TABLE family_memberships ENABLE ROW LEVEL SECURITY;
+ALTER TABLE family_memberships FORCE ROW LEVEL SECURITY;
 ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE documents FORCE ROW LEVEL SECURITY;
 ALTER TABLE media_contributions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE media_contributions FORCE ROW LEVEL SECURITY;
 ALTER TABLE health_records ENABLE ROW LEVEL SECURITY;
+ALTER TABLE health_records FORCE ROW LEVEL SECURITY;
 ALTER TABLE pets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE pets FORCE ROW LEVEL SECURITY;
 ALTER TABLE properties ENABLE ROW LEVEL SECURITY;
+ALTER TABLE properties FORCE ROW LEVEL SECURITY;
 ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE audit_logs FORCE ROW LEVEL SECURITY;
 
 -- Helper Function 1: Check if current user is an active member of a joint family
 CREATE OR REPLACE FUNCTION is_member_of_joint_family(family_id UUID)
@@ -371,42 +381,50 @@ $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
 -- Policies for joint_families
 CREATE POLICY "Users can view their own joint family"
 ON joint_families FOR SELECT
-USING (is_member_of_joint_family(id));
+USING (
+    auth.uid() IS NOT NULL 
+    AND is_member_of_joint_family(id)
+);
 
 -- Policies for nuclear_families
 CREATE POLICY "Users can view households within their joint family"
 ON nuclear_families FOR SELECT
-USING (is_member_of_joint_family(joint_family_id));
+USING (
+    auth.uid() IS NOT NULL 
+    AND is_member_of_joint_family(joint_family_id)
+);
 
 -- Policies for users
 CREATE POLICY "Users can view profiles in their joint family"
 ON users FOR SELECT
 USING (
-    id = auth.uid() OR are_members_of_same_joint_family(id)
+    auth.uid() IS NOT NULL
+    AND (id = auth.uid() OR are_members_of_same_joint_family(id))
 );
 
 CREATE POLICY "Users can update their own profile"
 ON users FOR UPDATE
-USING (id = auth.uid());
+USING (auth.uid() IS NOT NULL AND id = auth.uid());
 
 -- Policies for family_memberships
 CREATE POLICY "Users can view their own memberships"
 ON family_memberships FOR SELECT
-USING (user_id = auth.uid());
+USING (auth.uid() IS NOT NULL AND user_id = auth.uid());
 
 -- Policies for documents (Three-Tier RLS + Time Capsule Lock Enforcement)
 CREATE POLICY "Document access policy"
 ON documents FOR SELECT
 USING (
-    -- 1. Must be in the joint family
-    is_member_of_joint_family(joint_family_id)
+    -- 1. Caller must be an authenticated member of the joint family
+    auth.uid() IS NOT NULL
+    AND is_member_of_joint_family(joint_family_id)
     AND (
-        -- Uploader always has access to their own upload
+        -- Uploader always has read access to their own upload
         uploader_id = auth.uid()
         OR
         (
-            -- If milestone locked, only unlocked when timestamp has passed
-            (capsule_status != 'LOCKED' OR (time_capsule_unlock_at IS NOT NULL AND time_capsule_unlock_at <= NOW()))
+            -- If milestone locked, only unlocked when timestamp has elapsed
+            (capsule_status NOT IN ('LOCKED', 'TRUSTEE_PENDING') OR (time_capsule_unlock_at IS NOT NULL AND time_capsule_unlock_at <= NOW() AND trustee_approvals_required = 0))
             AND (
                 -- Visibility Tier Check:
                 -- JOINT_CLAN: accessible to everyone in the clan
@@ -415,7 +433,7 @@ USING (
                 -- NUCLEAR_HOUSEHOLD: accessible only to the specific household
                 (visibility_tier = 'NUCLEAR_HOUSEHOLD' AND is_member_of_nuclear_family(nuclear_family_id))
                 OR
-                -- PRIVATE_STRICT: accessible to target recipient if released
+                -- PRIVATE_STRICT: accessible to target recipient only if released
                 (visibility_tier = 'PRIVATE_STRICT' AND target_unlock_recipient_id = auth.uid() AND capsule_status = 'RELEASED')
             )
         )
@@ -425,15 +443,29 @@ USING (
 CREATE POLICY "Users can insert documents into their own nuclear family"
 ON documents FOR INSERT
 WITH CHECK (
-    uploader_id = auth.uid()
+    auth.uid() IS NOT NULL
+    AND uploader_id = auth.uid()
     AND is_member_of_joint_family(joint_family_id)
     AND (nuclear_family_id IS NULL OR is_member_of_nuclear_family(nuclear_family_id))
+    AND EXISTS (
+        SELECT 1 FROM family_memberships fm
+        WHERE fm.user_id = auth.uid()
+          AND fm.joint_family_id = documents.joint_family_id
+          AND fm.role IN ('ADMIN', 'MEMBER')
+    )
 );
 
 CREATE POLICY "Users can update their own documents or clan admins"
 ON documents FOR UPDATE
 USING (
-    is_member_of_joint_family(joint_family_id)
+    auth.uid() IS NOT NULL
+    AND is_member_of_joint_family(joint_family_id)
+    AND EXISTS (
+        SELECT 1 FROM family_memberships fm
+        WHERE fm.user_id = auth.uid()
+          AND fm.joint_family_id = documents.joint_family_id
+          AND fm.role IN ('ADMIN', 'MEMBER')
+    )
     AND (
         uploader_id = auth.uid()
         OR EXISTS (
@@ -445,7 +477,14 @@ USING (
     )
 )
 WITH CHECK (
-    is_member_of_joint_family(joint_family_id)
+    auth.uid() IS NOT NULL
+    AND is_member_of_joint_family(joint_family_id)
+    AND EXISTS (
+        SELECT 1 FROM family_memberships fm
+        WHERE fm.user_id = auth.uid()
+          AND fm.joint_family_id = documents.joint_family_id
+          AND fm.role IN ('ADMIN', 'MEMBER')
+    )
     AND (
         uploader_id = auth.uid()
         OR EXISTS (
@@ -461,51 +500,152 @@ WITH CHECK (
 CREATE POLICY "Users can view published media or their own uploads"
 ON media_contributions FOR SELECT
 USING (
-    is_member_of_joint_family(joint_family_id)
-    AND (status = 'AUTO_PUBLISHED' OR uploader_id = auth.uid() OR matched_face_ids ? auth.uid()::text)
+    auth.uid() IS NOT NULL
+    AND is_member_of_joint_family(joint_family_id)
+    AND (
+        status = 'AUTO_PUBLISHED'
+        OR uploader_id = auth.uid()
+        OR (
+            matched_face_ids IS NOT NULL 
+            AND jsonb_typeof(matched_face_ids) = 'array' 
+            AND matched_face_ids ? auth.uid()::text
+        )
+    )
 );
 
 CREATE POLICY "Users can upload media to their joint family"
 ON media_contributions FOR INSERT
 WITH CHECK (
-    uploader_id = auth.uid()
+    auth.uid() IS NOT NULL
+    AND uploader_id = auth.uid()
     AND is_member_of_joint_family(joint_family_id)
+    AND EXISTS (
+        SELECT 1 FROM family_memberships fm
+        WHERE fm.user_id = auth.uid()
+          AND fm.joint_family_id = media_contributions.joint_family_id
+          AND fm.role IN ('ADMIN', 'MEMBER', 'CHILD')
+    )
+);
+
+CREATE POLICY "Clan Admins and Members can triage media"
+ON media_contributions FOR UPDATE
+USING (
+    auth.uid() IS NOT NULL
+    AND is_member_of_joint_family(joint_family_id)
+    AND EXISTS (
+        SELECT 1 FROM family_memberships fm
+        WHERE fm.user_id = auth.uid()
+          AND fm.joint_family_id = media_contributions.joint_family_id
+          AND fm.role IN ('ADMIN', 'MEMBER')
+    )
+)
+WITH CHECK (
+    auth.uid() IS NOT NULL
+    AND is_member_of_joint_family(joint_family_id)
+    AND EXISTS (
+        SELECT 1 FROM family_memberships fm
+        WHERE fm.user_id = auth.uid()
+          AND fm.joint_family_id = media_contributions.joint_family_id
+          AND fm.role IN ('ADMIN', 'MEMBER')
+    )
 );
 
 -- Policies for health_records
 CREATE POLICY "Health record visibility policy"
 ON health_records FOR SELECT
 USING (
-    user_id = auth.uid()
-    OR is_member_of_nuclear_family(nuclear_family_id)
-    OR (is_emergency_visible = TRUE AND are_members_of_same_joint_family(user_id))
+    auth.uid() IS NOT NULL
+    AND (
+        user_id = auth.uid()
+        OR is_member_of_nuclear_family(nuclear_family_id)
+        OR (is_emergency_visible = TRUE AND are_members_of_same_joint_family(user_id))
+    )
 );
 
 -- Policies for pets (Nuclear Household Isolation)
 CREATE POLICY "Users can view pets in their nuclear family"
 ON pets FOR SELECT
-USING (is_member_of_nuclear_family(nuclear_family_id));
+USING (
+    auth.uid() IS NOT NULL 
+    AND is_member_of_nuclear_family(nuclear_family_id)
+);
 
 CREATE POLICY "Users can insert pets into their nuclear family"
 ON pets FOR INSERT
-WITH CHECK (is_member_of_nuclear_family(nuclear_family_id));
+WITH CHECK (
+    auth.uid() IS NOT NULL
+    AND is_member_of_nuclear_family(nuclear_family_id)
+    AND EXISTS (
+        SELECT 1 FROM family_memberships fm
+        WHERE fm.user_id = auth.uid()
+          AND fm.nuclear_family_id = pets.nuclear_family_id
+          AND fm.role IN ('ADMIN', 'MEMBER')
+    )
+);
 
 CREATE POLICY "Users can update pets in their nuclear family"
 ON pets FOR UPDATE
-USING (is_member_of_nuclear_family(nuclear_family_id))
-WITH CHECK (is_member_of_nuclear_family(nuclear_family_id));
+USING (
+    auth.uid() IS NOT NULL
+    AND is_member_of_nuclear_family(nuclear_family_id)
+    AND EXISTS (
+        SELECT 1 FROM family_memberships fm
+        WHERE fm.user_id = auth.uid()
+          AND fm.nuclear_family_id = pets.nuclear_family_id
+          AND fm.role IN ('ADMIN', 'MEMBER')
+    )
+)
+WITH CHECK (
+    auth.uid() IS NOT NULL
+    AND is_member_of_nuclear_family(nuclear_family_id)
+    AND EXISTS (
+        SELECT 1 FROM family_memberships fm
+        WHERE fm.user_id = auth.uid()
+          AND fm.nuclear_family_id = pets.nuclear_family_id
+          AND fm.role IN ('ADMIN', 'MEMBER')
+    )
+);
 
--- Policies for properties
+-- Policies for properties (Ancestral Real Estate Isolation)
 CREATE POLICY "Users can view properties belonging to their clan"
 ON properties FOR SELECT
-USING (is_member_of_joint_family(joint_family_id));
+USING (
+    auth.uid() IS NOT NULL 
+    AND is_member_of_joint_family(joint_family_id)
+);
+
+CREATE POLICY "Clan Admins and Members can manage properties"
+ON properties FOR ALL
+USING (
+    auth.uid() IS NOT NULL
+    AND is_member_of_joint_family(joint_family_id)
+    AND EXISTS (
+        SELECT 1 FROM family_memberships fm
+        WHERE fm.user_id = auth.uid()
+          AND fm.joint_family_id = properties.joint_family_id
+          AND fm.role IN ('ADMIN', 'MEMBER')
+    )
+)
+WITH CHECK (
+    auth.uid() IS NOT NULL
+    AND is_member_of_joint_family(joint_family_id)
+    AND EXISTS (
+        SELECT 1 FROM family_memberships fm
+        WHERE fm.user_id = auth.uid()
+          AND fm.joint_family_id = properties.joint_family_id
+          AND fm.role IN ('ADMIN', 'MEMBER')
+    )
+);
 
 -- Policies for audit_logs
 CREATE POLICY "Clan Admins can view audit logs"
 ON audit_logs FOR SELECT
-USING (EXISTS (
-    SELECT 1 FROM family_memberships
-    WHERE user_id = auth.uid()
-      AND joint_family_id = audit_logs.joint_family_id
-      AND role = 'ADMIN'
-));
+USING (
+    auth.uid() IS NOT NULL
+    AND EXISTS (
+        SELECT 1 FROM family_memberships
+        WHERE user_id = auth.uid()
+          AND joint_family_id = audit_logs.joint_family_id
+          AND role = 'ADMIN'
+    )
+);

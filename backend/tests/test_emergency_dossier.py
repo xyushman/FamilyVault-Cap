@@ -15,7 +15,12 @@ async def mock_get_db():
     yield mock_session
 
 
-app.dependency_overrides[get_db] = mock_get_db
+@pytest.fixture(autouse=True)
+def override_db():
+    app.dependency_overrides[get_db] = mock_get_db
+    yield
+    app.dependency_overrides.clear()
+
 
 
 def test_healthz():

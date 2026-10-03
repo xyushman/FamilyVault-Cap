@@ -90,6 +90,12 @@ async def register_media_contribution(
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> APIResponse[MediaContributionResponse]:
     """Register newly uploaded media and biometric matching results into the vault."""
+    if current_user.role == "VIEWER":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Viewer accounts are not permitted to contribute media assets",
+        )
+
     joint_family_id = media_in.joint_family_id or current_user.joint_family_id or UUID("11111111-1111-1111-1111-111111111111")
     uploader_id = media_in.uploader_id or current_user.user_id
 
@@ -134,6 +140,12 @@ async def triage_media(
     Accept or reject an individual media item from the inbox.
     Sets status to AUTO_PUBLISHED or REJECTED and records audit details.
     """
+    if current_user.role not in ("ADMIN", "MEMBER"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Role '{current_user.role}' is not authorized to triage media assets",
+        )
+
     stmt = select(MediaContribution).where(MediaContribution.id == media_id)
     res = await db.execute(stmt)
     item = res.scalars().first()
@@ -171,6 +183,12 @@ async def batch_triage_media(
     Bulk triage endpoint for household heads to accept or reject multiple media items at once.
     Sprint 4 D2 requirement requested by Raghuvendra.
     """
+    if current_user.role not in ("ADMIN", "MEMBER"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Role '{current_user.role}' is not authorized to perform batch triage on media assets",
+        )
+
     target_status = normalize_triage_status(batch_in.status)
     succeeded: List[UUID] = []
     failed: List[UUID] = []

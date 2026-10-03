@@ -43,6 +43,12 @@ async def create_property(
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> APIResponse[PropertyResponse]:
     """Register a new ancestral or household real estate asset."""
+    if current_user.role not in ("ADMIN", "MEMBER"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Role '{current_user.role}' is not authorized to register property records",
+        )
+
     joint_family_id = current_user.joint_family_id or UUID("11111111-1111-1111-1111-111111111111")
     nuclear_family_id = prop_in.nuclear_family_id or current_user.nuclear_family_id
 
@@ -103,6 +109,12 @@ async def update_property(
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> APIResponse[PropertyResponse]:
     """Update property details, valuation, or ownership breakdown."""
+    if current_user.role not in ("ADMIN", "MEMBER"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Role '{current_user.role}' is not authorized to update property records",
+        )
+
     joint_family_id = current_user.joint_family_id or UUID("11111111-1111-1111-1111-111111111111")
     stmt = select(Property).where(Property.id == prop_id, Property.joint_family_id == joint_family_id)
 
@@ -136,6 +148,12 @@ async def delete_property(
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> APIResponse[dict]:
     """Delete a property record from clan assets."""
+    if current_user.role not in ("ADMIN", "MEMBER"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Role '{current_user.role}' is not authorized to delete property records",
+        )
+
     joint_family_id = current_user.joint_family_id or UUID("11111111-1111-1111-1111-111111111111")
     stmt = select(Property).where(Property.id == prop_id, Property.joint_family_id == joint_family_id)
 

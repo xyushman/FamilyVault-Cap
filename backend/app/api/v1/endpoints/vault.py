@@ -26,7 +26,8 @@ async def list_documents(
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> APIResponse[List[DocumentResponse]]:
     """List documents accessible to current authenticated user subject to 3-tier RLS."""
-    stmt = select(Document)
+    joint_family_id = current_user.joint_family_id or UUID("11111111-1111-1111-1111-111111111111")
+    stmt = select(Document).where(Document.joint_family_id == joint_family_id)
     if category:
         stmt = stmt.where(Document.category == category)
     if visibility:
@@ -35,12 +36,33 @@ async def list_documents(
     res = await db.execute(stmt)
     docs = res.scalars().all()
 
-    # Convert to response objects
-    items = [DocumentResponse.model_validate(d) for d in docs]
+    now_utc = datetime.now(timezone.utc)
+    filtered = []
+    for d in docs:
+        is_uploader = (d.uploader_id == current_user.user_id)
+        if not is_uploader and current_user.role != "ADMIN":
+            # Milestone lock check: hide locked capsules before unlock timestamp
+            if d.capsule_status in ("LOCKED", "TRUSTEE_PENDING"):
+                if d.time_capsule_unlock_at:
+                    unlock_time = d.time_capsule_unlock_at if d.time_capsule_unlock_at.tzinfo else d.time_capsule_unlock_at.replace(tzinfo=timezone.utc)
+                    if unlock_time > now_utc:
+                        continue
+                else:
+                    continue
+
+            # Three-tier visibility check
+            if d.visibility_tier == "NUCLEAR_HOUSEHOLD" and d.nuclear_family_id != current_user.nuclear_family_id:
+                continue
+            elif d.visibility_tier == "PRIVATE_STRICT":
+                if not (d.target_unlock_recipient_id == current_user.user_id and d.capsule_status == "RELEASED"):
+                    continue
+
+        filtered.append(DocumentResponse.model_validate(d))
+
     return APIResponse(
         success=True,
-        message=f"Retrieved {len(items)} vault documents",
-        data=items,
+        message=f"Retrieved {len(filtered)} vault documents",
+        data=filtered,
     )
 
 
@@ -51,6 +73,12 @@ async def create_document(
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> APIResponse[DocumentResponse]:
     """Upload metadata for a new document or milestone-locked time capsule."""
+    if current_user.role not in ("ADMIN", "MEMBER"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Role '{current_user.role}' is not authorized to upload documents to the vault",
+        )
+
     joint_family_id = current_user.joint_family_id or UUID("11111111-1111-1111-1111-111111111111")
     nuclear_family_id = current_user.nuclear_family_id or UUID("22222222-2222-2222-2222-222222222222")
 
