@@ -381,8 +381,139 @@ def get_kinship_path(person_a: str, person_b: str, max_depth: int = 8):
 
 
 def _label_for_path_length(path_length: int) -> str:
+    """
+    Generic fallback label used when a specific cultural kinship term cannot
+    be resolved from graph structure alone (e.g. distant relatives without
+    known intermediate gender data).
+    """
     if path_length == 0:
         return "self"
     if path_length == 1:
-        return "parent/child (1 gen)"
-    return f"ancestor/descendant ({path_length} gen)"
+        return "parent/child"
+    if path_length == 2:
+        return "grandparent/grandchild"
+    if path_length == 3:
+        return "great-grandparent/great-grandchild"
+    return f"distant relative ({path_length} hops)"
+
+# ---------------------------------------------------------------------------
+# Sprint 4 -- Deliverable 5 (Riya)
+# GET /api/graph/kinship/{from_id}/{to_id}
+# ---------------------------------------------------------------------------
+
+def get_kinship_path_rich(from_id: str, to_id: str, max_depth: int = 8):
+    """Sprint 4 D5 (Riya) -- rich kinship path endpoint.
+
+    Returns the shortest traversal path between two family members with:
+      * kinship_label   -- culturally resolved Indian kinship term where
+        unambiguous (Chacha, Tauji, Mama, Bua, Masi), or a generic
+        hop-based fallback.
+      * path_length     -- number of hops along the shortest path.
+      * path_node_ids   -- ordered list of Person UUIDs (from_id to to_id)
+        used by Anushka's KinshipPathGlow component to highlight traversal
+        edges on the React Flow canvas.
+      * path_edges      -- ordered list of dicts:
+        { source, target, rel_type: "PARENT_OF" | "MARRIED_TO" }
+      * from_node / to_node -- minimal node metadata (id, full_name, gender,
+        birth_date, generation) so the caller needs no separate tree fetch.
+
+    Cultural labels re-use _compute_kinship_labels() on the path subgraph,
+    giving identical behaviour to the kinship pills in the tree endpoint.
+
+    Returns None when no path exists (caller raises 404).
+    """
+    driver = get_driver()
+    max_depth = int(max_depth)
+
+    # Step 1: fetch shortest path with full node + relationship data ----------
+    path_query = f"""
+    MATCH (a:Person {{id: $fromId}}), (b:Person {{id: $toId}})
+    MATCH path = shortestPath((a)-[:PARENT_OF|MARRIED_TO*0..{max_depth}]-(b))
+    WITH path,
+         [n IN nodes(path) | n]            AS pathNodes,
+         [r IN relationships(path) |
+              {{source: startNode(r).id,
+                target: endNode(r).id,
+                rel_type: type(r)}}
+         ]                                  AS pathRels
+    RETURN
+        length(path)  AS pathLength,
+        pathNodes     AS pathNodes,
+        pathRels      AS pathEdges
+    """
+
+    def _read_path(tx):
+        result = tx.run(path_query, fromId=from_id, toId=to_id)
+        return result.single()
+
+    with driver.session(database=NEO4J_DATABASE) as session:
+        record = session.execute_read(_read_path)
+
+    if record is None or record["pathLength"] is None:
+        return None
+
+    path_length: int = record["pathLength"]
+    raw_path_nodes = record["pathNodes"]
+    raw_path_edges = record["pathEdges"]
+
+    # Step 2: build minimal node objects for the sub-path --------------------
+    subgraph_nodes = []
+    for n in raw_path_nodes:
+        props = dict(n)
+        subgraph_nodes.append({
+            "id": props["id"],
+            "data": {
+                "full_name":         props.get("full_name") or props.get("name") or "Unknown",
+                "gender":            props.get("gender"),
+                "birth_date":        props.get("birth_date"),
+                "role":              props.get("role", "MEMBER"),
+                "relation_to_head":  props.get("relation_to_head", "EXTENDED"),
+                "generation":        props.get("generation", 1),
+                "is_living":         props.get("is_living", True),
+                "avatar_url":        props.get("avatar_url"),
+                "nuclear_household": props.get("nuclear_household"),
+                "gotra":             props.get("gotra"),
+            },
+        })
+
+    # Build edge list for the sub-path (PARENT_OF direction preserved)
+    subgraph_edges = []
+    for rel in raw_path_edges:
+        subgraph_edges.append({
+            "source": rel["source"],
+            "target": rel["target"],
+            "label":  rel["rel_type"],
+        })
+
+    # Step 3: resolve cultural kinship label via Sprint 3 engine --------------
+    kinship_labels = _compute_kinship_labels(subgraph_nodes, subgraph_edges, from_id)
+    cultural_label = kinship_labels.get(to_id)
+
+    # Fall back to hop-distance label if cultural term cannot be resolved
+    if cultural_label is None:
+        cultural_label = _label_for_path_length(path_length)
+
+    # Step 4: ordered path_node_ids (Neo4j shortestPath already ordered) -----
+    path_node_ids = [dict(n)["id"] for n in raw_path_nodes]
+
+    # Step 5: compose response ------------------------------------------------
+    from_node_data = subgraph_nodes[0]["data"] if subgraph_nodes else {}
+    to_node_data   = subgraph_nodes[-1]["data"] if subgraph_nodes else {}
+
+    return {
+        "from_id":       from_id,
+        "to_id":         to_id,
+        "kinship_label": cultural_label,
+        "path_length":   path_length,
+        "path_node_ids": path_node_ids,
+        "path_edges": [
+            {
+                "source":   e["source"],
+                "target":   e["target"],
+                "rel_type": e["label"],
+            }
+            for e in subgraph_edges
+        ],
+        "from_node": {"id": from_id, **from_node_data},
+        "to_node":   {"id": to_id,   **to_node_data},
+    }
