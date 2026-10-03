@@ -1,8 +1,11 @@
 from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+from typing import Optional
 
 from db import get_driver, NEO4J_DATABASE, run_schema_init
 from schemas import PersonIn
 import kinship
+import trustee
 
 app = FastAPI(title="FamilyVault Graph Service")
 
@@ -268,4 +271,158 @@ def get_kinship_rich(from_id: str, to_id: str, max_depth: int = 8):
                 "(or one/both Person nodes do not exist in the graph)"
             ),
         )
-    return result
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Sprint 5 — Deliverable 5 (Riya)
+# Neo4j Trustee Graph & Cypher Traversal
+# See: graph-service/trustee_graph.cypher for full relationship schema.
+# ---------------------------------------------------------------------------
+
+class DocumentSyncIn(BaseModel):
+    """Body for POST /api/graph/document — upserts a :Document node."""
+    doc_id: str
+    title: str
+    category: str = "LEGACY_WILL"
+    capsule_status: str = "LOCKED"
+    testator_id: str
+    trustee_approvals_required: int = 0
+    time_capsule_unlock_at: Optional[str] = None
+
+
+class TrusteeAssignIn(BaseModel):
+    """Body for POST /api/graph/trustee — creates TRUSTEE_FOR edge."""
+    trustee_id: str
+    doc_id: str
+    role: str = "PRIMARY"  # PRIMARY = counts toward quorum; BACKUP = observer
+
+
+class TrusteeSignIn(BaseModel):
+    """Body for POST /api/graph/trustee/sign — stamps signed_at on edge."""
+    trustee_id: str
+    doc_id: str
+
+
+@app.post("/api/graph/document")
+def sync_document(doc_in: DocumentSyncIn):
+    """Sprint 5 D5 (Riya) — upsert a :Document node into Neo4j.
+
+    Called by Runeet's backend (or seed script) whenever a vault document
+    requiring trustee governance is created or updated.  The Document node
+    is the target of (:Person)-[:TRUSTEE_FOR]->(:Document) edges used by
+    the trustee traversal queries.
+
+    Idempotent — safe to call on every vault write.
+    """
+    result = trustee.upsert_document(
+        doc_id=doc_in.doc_id,
+        title=doc_in.title,
+        category=doc_in.category,
+        capsule_status=doc_in.capsule_status,
+        testator_id=doc_in.testator_id,
+        trustee_approvals_required=doc_in.trustee_approvals_required,
+        time_capsule_unlock_at=doc_in.time_capsule_unlock_at,
+    )
+    if result is None:
+        raise HTTPException(status_code=500, detail=f"Failed to upsert document {doc_in.doc_id}")
+    return result
+
+
+@app.post("/api/graph/trustee")
+def assign_trustee(body: TrusteeAssignIn):
+    """Sprint 5 D5 (Riya) — create (:Person)-[:TRUSTEE_FOR {role}]->(:Document).
+
+    Both the Person and Document nodes must already exist in the graph.
+    Idempotent — if the edge already exists its role is updated in-place.
+
+    role:
+      PRIMARY — counted toward the quorum (trustee_approvals_required).
+      BACKUP  — can observe and sign but does not advance the quorum counter.
+    """
+    result = trustee.assign_trustee(
+        trustee_id=body.trustee_id,
+        doc_id=body.doc_id,
+        role=body.role,
+    )
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                f"Cannot assign trustee: Person {body.trustee_id} or "
+                f"Document {body.doc_id} not found in graph"
+            ),
+        )
+    return result
+
+
+@app.post("/api/graph/trustee/sign")
+def sign_as_trustee(body: TrusteeSignIn):
+    """Sprint 5 D5 (Riya) — stamp signed_at on the TRUSTEE_FOR edge.
+
+    Called as a side-effect when Runeet's POST /api/v1/vault/{doc_id}/sign
+    fires, so the graph and Postgres stay in sync.  Anushka's
+    MilestoneNodeBadge reads signature status directly from Neo4j to avoid
+    an extra Postgres round-trip on every tree render.
+    """
+    result = trustee.record_trustee_signature(
+        trustee_id=body.trustee_id,
+        doc_id=body.doc_id,
+    )
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                f"No TRUSTEE_FOR edge found between Person {body.trustee_id} "
+                f"and Document {body.doc_id}"
+            ),
+        )
+    return result
+
+
+@app.get("/api/graph/trustee/{doc_id}")
+def get_trustees(doc_id: str, max_depth: int = 8):
+    """Sprint 5 D5 (Riya) — all trustees of a document with generational
+    distance from the testator.
+
+    Traverses (:Person)-[:TRUSTEE_FOR]->(:Document) then computes
+    shortestPath hops between each trustee and the testator over
+    PARENT_OF / MARRIED_TO edges (up to max_depth).
+
+    Response per trustee:
+      trustee_id, full_name, gender, generation, birth_date,
+      nuclear_household, generational_distance, role,
+      signed_at, assigned_at, has_signed
+
+    Consumed by:
+      - Runeet's quorum governance dashboard.
+      - Anushka's MilestoneNodeBadge signature progress pill (1/2, 2/2).
+      - Ayush's cross-tenant RLS pentest (D6).
+    """
+    result = trustee.get_trustees_for_document(doc_id, max_depth=max_depth)
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Document {doc_id} not found in graph",
+        )
+    return {"doc_id": doc_id, "trustee_count": len(result), "trustees": result}
+
+
+@app.get("/api/graph/trustee/person/{person_id}")
+def get_trustee_documents(person_id: str):
+    """Sprint 5 D5 (Riya) — all documents for which a person is a trustee.
+
+    Reverse traversal: (:Person {id})-[:TRUSTEE_FOR]->(:Document*)
+    Returns every document the person is registered to sign, sorted by
+    unlock_at ascending so pending obligations surface first.
+
+    Consumed by Anushka's MilestoneNodeBadge to count how many signatures
+    each family member node still owes (badge shows count, not list).
+    """
+    result = trustee.get_documents_for_trustee(person_id)
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Person {person_id} not found in graph",
+        )
+    return {"person_id": person_id, "pending_count": sum(1 for d in result if not d["has_signed"]), "documents": result}
