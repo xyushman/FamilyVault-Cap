@@ -39,7 +39,7 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
           POSTGRES_DB: postgres
         ports:
           - 54322:5432
@@ -69,7 +69,7 @@ jobs:
 
       - name: Test with pytest
         env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:54322/postgres
+          DATABASE_URL: ${{ secrets.CI_DATABASE_URL }}
         run: |
           # Run pytest independently for each python service to avoid import path issues
           for dir in backend graph-service biometrics; do
