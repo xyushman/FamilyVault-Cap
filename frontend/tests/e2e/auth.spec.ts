@@ -4,8 +4,8 @@ test.describe("Enterprise Login Screen with Character Stage", () => {
   test("renders form, google button, and character stage", async ({ page }) => {
     await page.goto("/login");
     await expect(page.getByLabel("Email")).toBeVisible();
-    await expect(page.getByLabel("Password")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Log In" })).toBeVisible();
+    await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Log In", exact: true })).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Log in with Google" })
     ).toBeVisible();
@@ -15,7 +15,7 @@ test.describe("Enterprise Login Screen with Character Stage", () => {
     page,
   }) => {
     await page.goto("/login");
-    const password = page.getByLabel("Password");
+    const password = page.getByLabel("Password", { exact: true });
     const toggle = page.getByRole("button", { name: "Show password" });
 
     await expect(password).toHaveAttribute("type", "password");
@@ -28,12 +28,19 @@ test.describe("Enterprise Login Screen with Character Stage", () => {
 
   test("blank submission surfaces zod validation errors", async ({ page }) => {
     await page.goto("/login");
-    await page.getByRole("button", { name: "Log In" }).click();
-    await expect(
-      page.getByText("Please enter a valid corporate email address.")
-    ).toBeVisible();
+    await page.getByRole("button", { name: "Log In", exact: true }).click();
+    await expect(page.getByText("Email is required.")).toBeVisible();
     await expect(
       page.getByText("Password must be at least 8 characters long.")
+    ).toBeVisible();
+  });
+
+  test("invalid email format shows corporate email error", async ({ page }) => {
+    await page.goto("/login");
+    await page.getByLabel("Email").fill("notanemail");
+    await page.getByRole("button", { name: "Log In", exact: true }).click();
+    await expect(
+      page.getByText("Please enter a valid corporate email address.")
     ).toBeVisible();
   });
 
