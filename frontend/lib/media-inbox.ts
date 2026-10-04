@@ -1,19 +1,21 @@
 // Media inbox data layer. Mirrors the pattern in nuclear-family.ts: try the
 // live services first, fall back to mock data if they are unreachable.
 //
-// Inbox contract: contracts/media-match-response.json -> inbox_payload
-//   GET /api/v1/biometrics/inbox -> { pending_items: [...] }
-// The contract lists thumbnail_url / uploaded_by / uploaded_at /
-// pending_faces_count, but biometrics/main.py currently returns
-// media_id / r2_url / media_type / faces. normalizeItem() accepts both.
+// Inbox: GET /api/v1/media/inbox (Core Backend)
+//   -> { success, message, data: [MediaContributionResponse] }
+// The backend has no bbox, face names or thumbnail URL yet. Faces are built
+// from the confidence_scores dict ({ face_id: score }), bbox stays [0,0,0,0].
 //
 // Kinship: GET /api/graph/kinship?person_a=&person_b= (graph-service)
 // returns { pathLength, label }. Today `label` is generic, for example
 // "parent/child (1 gen)". Cultural terms (Chacha, Bua, Mama) are planned
 // for the same endpoint, so the pill just shows whatever `label` says.
 //
-// Triage: PATCH /api/v1/media/{id}/triage (Core Backend, Sprint 4 D2).
-// With no backend URL configured, triage runs in mock mode and always succeeds.
+// Triage: PATCH /api/v1/media/{id}/triage and POST /api/v1/media/batch-triage.
+// Backend status values are AUTO_PUBLISHED / REJECTED (it also accepts
+// APPROVED and normalizes it to AUTO_PUBLISHED).
+// With no backend URL configured, or when the inbox is on mock data, triage
+// runs in mock mode and always succeeds.
 
 export type InboxStatus = "pending" | "accepted" | "rejected";
 
@@ -148,69 +150,56 @@ const mockInbox: InboxItem[] = [
     },
 ];
 
-const BIOMETRICS_URL = process.env.NEXT_PUBLIC_BIOMETRICS_API_URL;
 const GRAPH_URL = process.env.NEXT_PUBLIC_GRAPH_API_URL;
 // Check the real env var name with: grep -n "process.env" lib/nuclear-family.ts
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL;
 
-// Turns the raw faces array from the service into InboxFace objects.
-// A face with a match uses that match's confidence; otherwise the top suggestion.
-function parseFaces(rawFaces: any): InboxFace[] {
-    if (!Array.isArray(rawFaces)) return [];
-    return rawFaces.map((f: any) => {
-        const suggested = (f.suggested_persons ?? []).map((s: any) => ({
-            personId: s.person_id,
-            name: s.name ?? "",
-            confidence: s.confidence ?? 0,
-        }));
-        const best = f.match ?? suggested[0];
-        return {
-            faceId: f.face_id,
-            bbox: f.bbox ?? [0, 0, 0, 0],
-            confidence: f.match?.confidence ?? suggested[0]?.confidence ?? 0,
-            name: best?.name ?? "",
-            suggested,
-        };
-    });
-}
+// True when the inbox came from mock data. Triage then skips the backend,
+// because mock ids are not real UUIDs and the backend would reject them.
+let usingMock = !BACKEND_URL;
 
-// Turns one raw item from the service into an InboxItem.
-// Works for both the contract shape and the current live shape.
-function normalizeItem(raw: any): InboxItem {
-    let faceCount = 0;
-    if (typeof raw.pending_faces_count === "number") {
-        faceCount = raw.pending_faces_count;
-    } else if (Array.isArray(raw.faces)) {
-        faceCount = raw.faces.filter((f: any) => f.action_required !== false).length;
-    }
-
+// Maps one backend MediaContributionResponse to an InboxItem.
+// The backend has no bbox, face names or thumbnail URL yet, so those stay
+// empty. Faces come from the confidence_scores dict ({ face_id: score }).
+function normalizeBackendItem(raw: any): InboxItem {
+    const scores = raw.confidence_scores ?? {};
+    const faces: InboxFace[] = Object.keys(scores).map((faceId) => ({
+        faceId,
+        bbox: [0, 0, 0, 0],
+        confidence: Number(scores[faceId]) || 0,
+        name: "",
+        suggested: [],
+    }));
     return {
-        mediaId: raw.media_id,
-        mediaType: raw.media_type ?? "image",
-        thumbnailUrl: raw.thumbnail_url ?? raw.r2_url ?? "",
-        uploadedBy: raw.uploaded_by ?? "",
+        mediaId: raw.id,
+        mediaType: String(raw.media_type ?? "image").split("/")[0],
+        thumbnailUrl: "",
+        uploadedBy: raw.uploader_id ?? "",
         uploadedByName: "",
-        uploadedAt: raw.uploaded_at ?? "",
-        pendingFaces: faceCount,
+        uploadedAt: raw.created_at ?? "",
+        pendingFaces: faces.filter((f) => f.confidence < AUTO_THRESHOLD).length,
         kinship: "",
         status: "pending",
-        faces: parseFaces(raw.faces),
+        faces,
     };
 }
 
 export async function getInbox(): Promise<InboxItem[]> {
-    if (!BIOMETRICS_URL) {
+    if (!BACKEND_URL) {
+        usingMock = true;
         return mockInbox;
     }
     try {
-        const res = await fetch(`${BIOMETRICS_URL}/api/v1/biometrics/inbox`, {
+        const res = await fetch(`${BACKEND_URL}/api/v1/media/inbox`, {
             cache: "no-store",
         });
         if (!res.ok) throw new Error(`getInbox fetch failed: ${res.status}`);
-        const data = await res.json();
-        return (data.pending_items ?? []).map(normalizeItem);
+        const json = await res.json();
+        usingMock = false;
+        return (json.data ?? []).map(normalizeBackendItem);
     } catch (err) {
         console.warn("[media-inbox] getInbox falling back to mock data:", err);
+        usingMock = true;
         return mockInbox;
     }
 }
@@ -239,13 +228,11 @@ export async function getKinshipLabel(
 }
 
 // Accept or reject one item. Returns true on success.
-// TODO: confirm the body values with Runeet. The spec says APPROVED / REJECTED,
-// but backend/app/models/media.py currently has PENDING_INBOX / AUTO_PUBLISHED / REJECTED.
 export async function triageMedia(
     mediaId: string,
     status: "accepted" | "rejected",
 ): Promise<boolean> {
-    if (!BACKEND_URL) {
+    if (!BACKEND_URL || usingMock) {
         return true;
     }
     try {
@@ -263,18 +250,32 @@ export async function triageMedia(
     }
 }
 
-// Bulk triage. Returns the ids that succeeded so the UI can update just those.
-// TODO: swap for one bulk request if Runeet adds a bulk endpoint.
+// Bulk triage: one POST /api/v1/media/batch-triage.
+// Response: { success, message, data: { succeeded_ids, failed_ids, ... } }
+// Returns the ids that succeeded so the UI can update just those.
 export async function triageBatch(
     mediaIds: string[],
     status: "accepted" | "rejected",
 ): Promise<string[]> {
-    const results = await Promise.allSettled(
-        mediaIds.map((id) => triageMedia(id, status)),
-    );
-    const done: string[] = [];
-    results.forEach((r, i) => {
-        if (r.status === "fulfilled" && r.value) done.push(mediaIds[i]);
-    });
-    return done;
+    if (!BACKEND_URL || usingMock) {
+        return mediaIds;
+    }
+    try {
+        const res = await fetch(`${BACKEND_URL}/api/v1/media/batch-triage`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                media_ids: mediaIds,
+                status: status === "accepted" ? "AUTO_PUBLISHED" : "REJECTED",
+            }),
+        });
+        if (!res.ok) {
+            return [];
+        }
+        const json = await res.json();
+        return json?.data?.succeeded_ids ?? [];
+    } catch (err) {
+        console.warn("[media-inbox] triageBatch failed:", err);
+        return [];
+    }
 }
