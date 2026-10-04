@@ -6,7 +6,6 @@ from app.core.database import get_db
 
 client = TestClient(app)
 
-
 async def mock_get_db():
     mock_session = AsyncMock()
     mock_result = MagicMock()
@@ -14,20 +13,16 @@ async def mock_get_db():
     mock_session.execute.return_value = mock_result
     yield mock_session
 
-
 @pytest.fixture(autouse=True)
 def override_db():
     app.dependency_overrides[get_db] = mock_get_db
     yield
     app.dependency_overrides.clear()
 
-
-
 def test_healthz():
     response = client.get("/healthz")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
-
 
 def test_health_status():
     response = client.get("/api/v1/health/status")
@@ -35,7 +30,6 @@ def test_health_status():
     data = response.json()
     assert data["success"] is True
     assert data["data"]["status"] == "healthy"
-
 
 def test_emergency_dossier_compilation():
     test_user_id = "00000000-0000-0000-0000-000000000001"
@@ -49,6 +43,4 @@ def test_emergency_dossier_compilation():
     assert len(dossier["critical_allergies"]) > 0
     assert len(dossier["active_medications"]) > 0
     assert len(dossier["emergency_contacts"]) > 0
-    assert len(dossier["tamper_proof_hash"]) == 64  # SHA-256
-    print(f"\n[Test Verified] Compiled Emergency Dossier for: {dossier['full_name']}")
-    print(f"Blood Group: {dossier['blood_group']}, Hash: {dossier['tamper_proof_hash'][:16]}...")
+    assert len(dossier["tamper_proof_hash"]) == 64
