@@ -14,6 +14,7 @@
 // and the page falls back to mock data.
 
 import { VIEWER_ID } from "./media-inbox";
+import { createClient } from "./supabase/client";
 
 export type CapsuleStatus = "ACTIVE" | "LOCKED" | "TRUSTEE_PENDING" | "RELEASED";
 
@@ -97,10 +98,17 @@ const mockCapsules: Capsule[] = [
     },
 ];
 
-// TODO: return the Supabase session access token. Find the client with:
-//   grep -rn "createClient" frontend/lib frontend/utils frontend/app
+// Returns the Supabase session access token, or "" when nobody is signed in
+// (including the demo login, which never creates a real session).
 async function getAccessToken(): Promise<string> {
-    return "";
+    try {
+        const supabase = createClient();
+        const { data } = await supabase.auth.getSession();
+        return data.session?.access_token ?? "";
+    } catch (err) {
+        console.warn("[vault] could not read session:", err);
+        return "";
+    }
 }
 
 async function authHeaders(): Promise<Record<string, string>> {
