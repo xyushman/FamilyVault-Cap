@@ -170,16 +170,26 @@ async def test_legitimate_threshold_unlock_and_audit_trail(api_client, db_conn, 
     Test Barrier 4: 2nd distinct signature (Michael) satisfies 2-of-3 threshold.
     Status transitions atomically to RELEASED.
     """
+    # Reset state to clean 0/2 approvals
+    await db_conn.execute("""
+        UPDATE documents 
+        SET trustee_approvals_received = '[]'::jsonb,
+            capsule_status = 'LOCKED',
+            trustee_approvals_required = 2
+        WHERE id = $1;
+    """, will_document_id)
+
     token_david = generate_test_jwt(DAVID_ID, "david@familyvault.app", role="MEMBER")
     token_michael = generate_test_jwt(MICHAEL_ID, "michael@familyvault.app", role="MEMBER")
 
     # 1st signature: David
-    await api_client.post(
+    resp_david = await api_client.post(
         f"/api/v1/vault/{will_document_id}/sign",
         headers={"Authorization": f"Bearer {token_david}"}
     )
+    assert resp_david.status_code == 200, f"David sign failed: {resp_david.text}"
 
-    # 2nd signature: Michael
+    # 2nd signature: Michael (satisfies 2-of-3 quorum)
     resp_michael = await api_client.post(
         f"/api/v1/vault/{will_document_id}/sign",
         headers={"Authorization": f"Bearer {token_michael}"}
@@ -196,7 +206,6 @@ async def test_legitimate_threshold_unlock_and_audit_trail(api_client, db_conn, 
         "SELECT capsule_status FROM documents WHERE id = $1;", will_document_id
     )
     assert db_status == "RELEASED", f"Database status not updated to RELEASED: {db_status}"
-
 
 # ==============================================================================
 # 2. HARDWARE CLOCK TIME-LOCK COUNTERMEASURE (SOPHIA'S 18TH BIRTHDAY)
