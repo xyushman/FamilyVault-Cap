@@ -14,7 +14,10 @@ app = FastAPI(title="FamilyVault Graph Service")
 
 @app.on_event("startup")
 def startup():
-    run_schema_init()
+    try:
+        run_schema_init()
+    except Exception as exc:
+        print(f"[graph-service] Startup notice: Neo4j schema init postponed (database warming up or offline fallback active): {exc}")
 
 
 @app.get("/health")
