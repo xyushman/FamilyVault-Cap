@@ -60,6 +60,8 @@ Thumbs.db
 
 # Project context
 .context
+.repowise/
+.agents/
 
 # Scratch & Temporary Analysis Assets
 scratch/
