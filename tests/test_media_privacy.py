@@ -1,3 +1,4 @@
+import json
 import os
 import uuid
 import pytest
@@ -21,18 +22,22 @@ MICHAEL_ID = uuid.UUID("00000000-0000-0000-0000-000000000005")  # Household B He
 EMMA_ID = uuid.UUID("00000000-0000-0000-0000-000000000010")     # Household B (VIEWER)
 OUTSIDE_ATTACKER_ID = uuid.UUID("99999999-9999-9999-9999-999999999999")
 
+
 @pytest_asyncio.fixture
 async def db_conn():
     conn = await asyncpg.connect(DATABASE_URL)
     try:
         yield conn
     finally:
+        await conn.execute("RESET ROLE;")
         await conn.close()
 
-async def forge_session(conn: asyncpg.Connection, user_id: uuid.UUID, email: str):
-    claims = f'{{"sub": "{str(user_id)}", "email": "{email}", "role": "authenticated"}}'
-    await conn.execute("SET LOCAL role TO authenticated;")
-    await conn.execute("SELECT set_config('request.jwt.claims', $1, true);", claims)
+
+async def forge_session(conn: asyncpg.Connection, user_id: uuid.UUID, email: str, role: str = "authenticated"):
+    claims = json.dumps({"sub": str(user_id), "email": email, "role": role})
+    await conn.execute(f"SET ROLE {role};")
+    await conn.execute(f"SELECT set_config('request.jwt.claims', '{claims}', false);")
+    await conn.execute(f"SELECT set_config('request.jwt.claim.sub', '{str(user_id)}', false);")
 
 
 @pytest.mark.asyncio
@@ -68,7 +73,7 @@ async def test_attack_unapproved_inbox_media_leak(db_conn):
             "Security Breach: Pending media leaked to another family member before triage approval!"
         )
     finally:
-        await db_conn.execute("SET LOCAL role TO postgres;")
+        await db_conn.execute("RESET ROLE;")
         await db_conn.execute("DELETE FROM media_contributions WHERE id = $1;", test_media_id)
 
 
@@ -77,7 +82,7 @@ async def test_attack_viewer_unauthorized_triage_escalation(db_conn):
     """
     Test Boundary 2: Privilege Escalation Guard
     Emma (VIEWER) attempts to approve or alter the status of pending inbox media.
-    Must fail RLS check or be rejected.
+    Must fail RLS check or be rejected without changing record status.
     """
     test_media_id = uuid.uuid4()
 
@@ -103,6 +108,7 @@ async def test_attack_viewer_unauthorized_triage_escalation(db_conn):
         except Exception:
             pass
 
+        await db_conn.execute("RESET ROLE;")
         row = await db_conn.fetchrow(
             "SELECT status FROM media_contributions WHERE id = $1;", 
             test_media_id
@@ -111,7 +117,7 @@ async def test_attack_viewer_unauthorized_triage_escalation(db_conn):
             "Privilege Escalation: VIEWER role successfully updated media status!"
         )
     finally:
-        await db_conn.execute("SET LOCAL role TO postgres;")
+        await db_conn.execute("RESET ROLE;")
         await db_conn.execute("DELETE FROM media_contributions WHERE id = $1;", test_media_id)
 
 
