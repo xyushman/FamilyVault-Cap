@@ -82,7 +82,7 @@ export function MediaUploadWidget() {
         <h3 className="text-sm font-medium text-foreground">Upload Vault Media</h3>
       </div>
       <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <input 
             type="file" 
             onChange={handleFileChange} 

@@ -436,7 +436,7 @@ function FamilyTreeCanvas() {
   return (
     <div className="flex h-[calc(100vh-6rem)] w-full flex-col gap-2">
       {/* Top Bar */}
-      <div className="flex items-center justify-between px-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div className="flex items-center gap-3">
           <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
             {clanName}
