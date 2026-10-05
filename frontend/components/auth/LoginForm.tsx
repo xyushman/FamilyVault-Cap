@@ -90,16 +90,18 @@ export default function LoginForm({
     setAuthError(null);
     onErrorChange?.(false);
 
-    const isDemoPassword = DEMO_VALID_PASSWORDS.includes(data.password);
+    const email = data.email.trim();
+    const password = data.password.trim();
+    const isDemoPassword = DEMO_VALID_PASSWORDS.includes(password);
     const isDemoAccount =
       isDemoPassword ||
-      data.email.endsWith("@familyvault.app") ||
-      data.email === "anna@gmail.com";
+      email.endsWith("@familyvault.app") ||
+      email === "anna@gmail.com";
 
     try {
       const authPromise = supabase.auth.signInWithPassword({
-        email: data.email,
-        password: data.password,
+        email: email,
+        password: password,
       });
 
       const timeoutPromise = new Promise<{ data: null; error: { message: string } }>((resolve) =>
@@ -120,7 +122,7 @@ export default function LoginForm({
 
       if (error) {
         // Fallback for live demo / testing when Supabase cloud is unconfigured or offline
-        if (isDemoAccount && (isDemoPassword || data.password.length >= 8)) {
+        if (isDemoAccount && (isDemoPassword || password.length >= 8)) {
           router.prefetch("/dashboard");
           router.push("/dashboard");
           router.refresh();
@@ -138,7 +140,7 @@ export default function LoginForm({
       router.push("/dashboard");
       router.refresh();
     } catch {
-      if (isDemoAccount && (isDemoPassword || data.password.length >= 8)) {
+      if (isDemoAccount && (isDemoPassword || password.length >= 8)) {
         router.prefetch("/dashboard");
         router.push("/dashboard");
         router.refresh();

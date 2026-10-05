@@ -60,7 +60,7 @@ const mockInbox: InboxItem[] = [
     {
         mediaId: "med_mock_001",
         mediaType: "image",
-        thumbnailUrl: "",
+        thumbnailUrl: "/group1.jpg",
         uploadedBy: "00000000-0000-0000-0000-000000000003",
         uploadedByName: "David Vance",
         uploadedAt: "2026-09-06T12:00:00Z",
@@ -105,7 +105,7 @@ const mockInbox: InboxItem[] = [
     {
         mediaId: "med_mock_003",
         mediaType: "image",
-        thumbnailUrl: "",
+        thumbnailUrl: "/group2.jpg",
         uploadedBy: "00000000-0000-0000-0000-000000000004",
         uploadedByName: "Sarah Vance",
         uploadedAt: "2026-09-04T18:45:00Z",
