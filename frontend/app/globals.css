@@ -141,3 +141,17 @@
     @apply font-sans;
     }
 }
+
+html {
+  min-height: 100%;
+  margin: 0;
+  background: #000;
+}
+
+body {
+  min-height: 100%;
+  margin: 0;
+  background: #000;
+  overflow-x: hidden;
+  overflow-y: auto;
+}

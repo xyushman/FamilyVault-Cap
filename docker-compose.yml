@@ -27,7 +27,7 @@ services:
     build:
       context: ./backend
     ports:
-      - "8000:8000"
+      - "18000:8000"
     environment:
       - DEBUG=True
       - DATABASE_URL=${DATABASE_URL:-postgresql+asyncpg://postgres:postgres@db:5432/postgres}
@@ -41,7 +41,7 @@ services:
     build:
       context: ./graph-service
     ports:
-      - "8001:8001"
+      - "18001:8001"
     environment:
       - DEBUG=True
       - NEO4J_URI=bolt://neo4j:7687
@@ -57,9 +57,15 @@ services:
     build:
       context: ./biometrics
     ports:
-      - "8002:8002"
+      - "18002:8002"
     environment:
       - DEBUG=True
+      - R2_BUCKET_NAME=${R2_BUCKET_NAME:-familyvault-media}
+      - R2_ACCESS_KEY_ID=${R2_ACCESS_KEY_ID:-}
+      - R2_SECRET_ACCESS_KEY=${R2_SECRET_ACCESS_KEY:-}
+      - R2_ENDPOINT_URL=${R2_ENDPOINT_URL:-}
+      - R2_PUBLIC_DOMAIN=${R2_PUBLIC_DOMAIN:-}
+      - MATCH_THRESHOLD=${MATCH_THRESHOLD:-0.85}
     volumes:
       - insightface_models:/root/.insightface
     # volumes:
@@ -71,9 +77,9 @@ services:
     ports:
       - "1111:1111"
     environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:8000
-      - NEXT_PUBLIC_GRAPH_API_URL=http://localhost:8001
-      - NEXT_PUBLIC_BIOMETRICS_API_URL=http://localhost:8002
+      - NEXT_PUBLIC_API_URL=http://localhost:18000
+      - NEXT_PUBLIC_GRAPH_API_URL=http://localhost:18001
+      - NEXT_PUBLIC_BIOMETRICS_API_URL=http://localhost:18002
     depends_on:
       - backend
       - graph-service

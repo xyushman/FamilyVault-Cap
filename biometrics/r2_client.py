@@ -11,8 +11,22 @@ R2_SECRET_ACCESS_KEY = os.getenv("R2_SECRET_ACCESS_KEY")
 R2_ENDPOINT_URL = os.getenv("R2_ENDPOINT_URL")
 R2_PUBLIC_DOMAIN = os.getenv("R2_PUBLIC_DOMAIN")
 
+class R2ConfigurationError(RuntimeError):
+    """Raised when required Cloudflare R2 credentials are missing."""
+
 def get_r2_client():
     """Initializes and returns a boto3 client configured for Cloudflare R2."""
+    missing = [name for name, value in {
+        "R2_ACCESS_KEY_ID": R2_ACCESS_KEY_ID,
+        "R2_SECRET_ACCESS_KEY": R2_SECRET_ACCESS_KEY,
+        "R2_ENDPOINT_URL": R2_ENDPOINT_URL,
+    }.items() if not value]
+    if missing:
+        raise R2ConfigurationError(
+            "Missing Cloudflare R2 configuration: "
+            + ", ".join(missing)
+            + ". Set these in biometrics/.env or the docker-compose environment."
+        )
     return boto3.client(
         "s3",
         endpoint_url=R2_ENDPOINT_URL,

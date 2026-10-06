@@ -44,6 +44,13 @@ export type InboxItem = {
 export const AUTO_THRESHOLD = 0.85;
 export const INBOX_FLOOR = 0.7;
 
+// True for the canned 00000000-0000-0000-0000-0000000000NN seed ids and real
+// DB ids alike. Mock inbox items (e.g. "med_mock_001") are NOT UUIDs and must
+// never be posted to backend endpoints that type media ids as List[UUID].
+function isUuid(id: string): boolean {
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id.trim());
+}
+
 export function confidenceBand(score: number): "high" | "review" | "low" {
     if (score >= AUTO_THRESHOLD) return "high";
     if (score >= INBOX_FLOOR) return "review";
@@ -232,7 +239,7 @@ export async function triageMedia(
     mediaId: string,
     status: "accepted" | "rejected",
 ): Promise<boolean> {
-    if (!BACKEND_URL || usingMock) {
+    if (!BACKEND_URL || !isUuid(mediaId)) {
         return true;
     }
     try {
@@ -257,7 +264,14 @@ export async function triageBatch(
     mediaIds: string[],
     status: "accepted" | "rejected",
 ): Promise<string[]> {
-    if (!BACKEND_URL || usingMock) {
+    if (!BACKEND_URL) {
+        return mediaIds;
+    }
+    // Only real UUIDs belong on the wire: mock inbox ids (e.g. "med_mock_001")
+    // are not UUIDs and would be rejected with a 422 by the backend schema.
+    const realIds = mediaIds.filter(isUuid);
+    const localIds = mediaIds.filter((id) => !isUuid(id));
+    if (realIds.length === 0) {
         return mediaIds;
     }
     try {
@@ -265,17 +279,19 @@ export async function triageBatch(
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-                media_ids: mediaIds,
+                media_ids: realIds,
                 status: status === "accepted" ? "AUTO_PUBLISHED" : "REJECTED",
             }),
         });
         if (!res.ok) {
+            if (localIds.length > 0) return localIds;
             return [];
         }
         const json = await res.json();
-        return json?.data?.succeeded_ids ?? [];
+        const doneIds: string[] = json?.data?.succeeded_ids ?? [];
+        return [...localIds, ...doneIds];
     } catch (err) {
         console.warn("[media-inbox] triageBatch failed:", err);
-        return [];
+        return localIds;
     }
 }

@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { DashboardDock } from "@/components/dashboard/dashboard-dock";
 
 export default function DashboardLayout({
   children,
@@ -7,23 +6,11 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen flex flex-col">
-      <nav className="flex items-center justify-between px-6 py-4 border-b">
-        <span className="text-xl font-semibold">FamilyVault</span>
-        <div className="hidden sm:flex gap-6 text-sm text-muted-foreground">
-          <a href="/dashboard">Home</a>
-          <a href="/dashboard/nuclear-family">Nuclear Family</a>
-          <a href="/dashboard/family">Family Tree</a>
-          <a href="/dashboard/inbox">Inbox</a>
-          <a href="/dashboard/vault">Vault</a>
-        </div>
-        <Link href="/sign-in">
-          <Button variant="outline" size="sm">
-            Sign In
-          </Button>
-        </Link>
-      </nav>
-      <main className="flex-1 p-6">{children}</main>
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
+      <main className="flex-1 p-6 pb-32">{children}</main>
+      <div className="fixed bottom-3 left-0 right-0 z-40 flex justify-center px-3">
+        <DashboardDock />
+      </div>
     </div>
   );
 }

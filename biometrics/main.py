@@ -4,7 +4,7 @@ import uuid
 import os
 from dotenv import load_dotenv
 
-from r2_client import generate_presigned_upload_url
+from r2_client import generate_presigned_upload_url, R2ConfigurationError
 from face_processor import face_processor
 from cluster_engine import cluster_engine
 from typing import List, Optional, Dict, Any
@@ -49,15 +49,16 @@ def get_upload_url(request: UploadRequest):
     Generates a secure, time-limited presigned URL for the frontend 
     to upload media directly to Cloudflare R2 without passing through the backend.
     """
-    # Ensure a unique filename to prevent overwrites
+# Ensure a unique filename to prevent overwrites
     ext = request.file_name.split(".")[-1] if "." in request.file_name else ""
     unique_filename = f"{uuid.uuid4().hex}.{ext}" if ext else uuid.uuid4().hex
-    
-    url_data = generate_presigned_upload_url(unique_filename, request.content_type)
-    
+    try:
+        url_data = generate_presigned_upload_url(unique_filename, request.content_type)
+    except R2ConfigurationError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
+
     if not url_data:
         raise HTTPException(status_code=500, detail="Failed to generate upload URL")
-        
     return url_data
 
 @app.post("/api/v1/biometrics/match", response_model=MatchResponse)
