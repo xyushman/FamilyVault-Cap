@@ -15,15 +15,15 @@ import { AVATARS } from "@/lib/landing/orb-avatars";
 
 const CSS = `
 .orb-root{
-  --bg:#000000; --ink:#f4f3f0; --dim:rgba(244,243,240,.60);
-  --faint:rgba(244,243,240,.40); --line:rgba(255,255,255,.12);
-  --line-2:rgba(255,255,255,.20); --pad:clamp(20px,3.4vw,52px);
+  --bg:#ffffff; --ink:#17171a; --dim:rgba(23,23,26,.62);
+  --faint:rgba(23,23,26,.45); --line:rgba(0,0,0,.10);
+  --line-2:rgba(0,0,0,.18); --pad:clamp(20px,3.4vw,52px);
   position:relative; z-index:0; min-height:100dvh;
   color:var(--ink);
   overflow-x:hidden; overflow-y:visible;
   font-family:Geist,Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
   font-size:16px; line-height:1.5; -webkit-font-smoothing:antialiased;
-  background:#000;
+  background:var(--bg);
 }
 .orb-root *{box-sizing:border-box}
 .orb-root a{color:inherit;text-decoration:none}
@@ -55,10 +55,10 @@ const CSS = `
 .orb__btn:active{ transform:translateY(1px) }
 .orb__btn.sm{ font-size:14px; padding:9px 17px }
 .orb__btn.lg{ font-size:15.5px; padding:13px 25px }
-.orb__btn.solid{ background:var(--ink); color:#17171a }
-.orb__btn.solid:hover{ background:#fff }
+.orb__btn.solid{ background:var(--ink); color:#fff }
+.orb__btn.solid:hover{ background:#000 }
 .orb__btn.ghost{ border:1px solid var(--line-2); color:var(--ink) }
-.orb__btn.ghost:hover{ border-color:rgba(255,255,255,.42); background:rgba(255,255,255,.05) }
+.orb__btn.ghost:hover{ border-color:rgba(0,0,0,.38); background:rgba(0,0,0,.04) }
 .orb__btn .orb__arrow{ transition:transform .3s cubic-bezier(.2,.7,.3,1) }
 .orb__btn:hover .orb__arrow{ transform:translateX(3px) }
 
@@ -66,7 +66,7 @@ const CSS = `
   position:relative; z-index:3; width:fit-content; margin:2px auto 0;
   display:flex; align-items:center; gap:9px;
   padding:8px 15px 8px 11px; border-radius:999px;
-  background:rgba(255,255,255,.055); border:1px solid var(--line);
+  background:rgba(0,0,0,.03); border:1px solid var(--line);
   font-size:12.5px; color:var(--faint); letter-spacing:-.004em;
   transition:opacity .5s ease, transform .5s ease; pointer-events:none;
 }
@@ -88,7 +88,7 @@ const CSS = `
 
 .orb__badge{ display:inline-flex; align-items:center; gap:9px;
   padding:5px 13px 5px 10px; border-radius:999px;
-  border:1px solid var(--line); background:rgba(255,255,255,.045);
+  border:1px solid var(--line); background:rgba(0,0,0,.03);
   font-size:12.5px; color:var(--dim); letter-spacing:-.006em }
 .orb__badge i{ width:6px; height:6px; border-radius:999px; background:#4ade80;
   box-shadow:0 0 0 3px rgba(74,222,128,.18) }
@@ -650,7 +650,7 @@ export function OrbGallery() {
     (async () => {
       const ac = atlasCanvas.getContext("2d");
       if (ac) {
-        ac.fillStyle = "#0b0b10";
+        ac.fillStyle = "#f4f4f5";
         ac.fillRect(0, 0, atlasCanvas.width, atlasCanvas.height);
         const imgs = await Promise.all(
           TILE_SRC.map(

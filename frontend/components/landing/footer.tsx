@@ -1,24 +1,24 @@
 import type { SVGProps } from "react";
 
 const navLinks = [
-  "Products",
-  "Studio",
-  "Clients",
-  "Pricing",
-  "Blog",
-  "Privacy",
-  "Terms",
+  { label: "Products", href: "#" },
+  { label: "Studio", href: "#" },
+  { label: "Clients", href: "#" },
+  { label: "Pricing", href: "#pricing" },
+  { label: "Blog", href: "#" },
+  { label: "Privacy", href: "#" },
+  { label: "Terms", href: "#" },
 ];
 
 function PublicVaultLogo() {
   return (
-    <div className="flex h-[48px] w-[48px] items-center justify-center rounded-[11px] bg-white">
+    <div className="flex h-[48px] w-[48px] items-center justify-center rounded-[11px] bg-[#17171a]">
       <svg
         width="30"
         height="30"
         viewBox="0 0 24 24"
         fill="none"
-        stroke="#080808"
+        stroke="#ffffff"
         strokeWidth={1.6}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -92,11 +92,11 @@ const socials = [
 
 export function Footer() {
   return (
-    <footer className="w-full bg-[#080808]">
+    <footer className="w-full border-t border-[#ededed] bg-background">
       <div className="mx-auto w-full max-w-[1300px] px-[26px] max-sm:px-5">
         {/* Top divider — inset 26px, large empty space below */}
         <div className="pt-[68px]">
-          <div className="h-px w-full bg-[#242424]" />
+          <div className="h-px w-full bg-[#e7e7e7]" />
         </div>
 
         {/* Brand + navigation */}
@@ -104,7 +104,7 @@ export function Footer() {
           {/* Brand */}
           <div className="mt-[132px] flex items-center">
             <PublicVaultLogo />
-            <span className="ml-[12px] text-[21px] font-semibold leading-none text-[#eeeeee]">
+            <span className="ml-[12px] text-[21px] font-semibold leading-none text-[#17171a]">
               FamilyVault
             </span>
           </div>
@@ -116,22 +116,22 @@ export function Footer() {
           >
             {navLinks.map((item) => (
               <a
-                key={item}
-                href="#"
-                className="text-[21px] leading-7 text-[#dddddd] transition-colors hover:text-white"
+                key={item.label}
+                href={item.href}
+                className="text-[21px] leading-7 text-[#4b4b4b] transition-colors hover:text-black"
               >
-                {item}
+                {item.label}
               </a>
             ))}
           </nav>
         </div>
 
         {/* Dashed divider */}
-        <div className="mt-[62px] border-t border-dashed border-[#202020]" />
+        <div className="mt-[62px] border-t border-dashed border-[#e3e3e3]" />
 
         {/* Bottom row */}
         <div className="flex items-center justify-between py-[52px] max-md:flex-col max-md:gap-7">
-          <p className="m-0 text-[20px] leading-6 text-[#8d8d8d]">
+          <p className="m-0 text-[20px] leading-6 text-[#6b6b6b]">
             © FamilyVault 2026
           </p>
 
@@ -141,7 +141,7 @@ export function Footer() {
                 key={name}
                 href={href}
                 aria-label={name}
-                className="flex h-[30px] w-[30px] items-center justify-center text-[#d0d0d0] transition-colors hover:text-white"
+                className="flex h-[30px] w-[30px] items-center justify-center text-[#8d8d8d] transition-colors hover:text-[#17171a]"
               >
                 <Icon width={30} height={30} />
               </a>

@@ -23,7 +23,7 @@ function WelcomeType() {
   return (
     <div className="flex items-center justify-center h-full">
       <motion.span
-        className="font-serif text-4xl md:text-6xl text-white font-medium text-center"
+        className="font-serif text-4xl md:text-6xl text-foreground font-medium text-center"
         animate={{ scale }}
         transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
       >
@@ -55,7 +55,7 @@ function LayoutAnimation() {
         {[1, 2, 3].map((i) => (
           <motion.div
             key={i}
-            className="bg-white/20 rounded-md h-5 w-full"
+            className="bg-foreground/15 rounded-md h-5 w-full"
             layout
             transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
           />
@@ -94,7 +94,7 @@ function TrustCounter({ memberCount, petCount }: { memberCount: number; petCount
           {loading ? (
             <motion.div
               key="loader"
-              className="h-8 w-24 bg-white/10 rounded"
+              className="h-8 w-24 bg-foreground/10 rounded"
               initial={{ opacity: 0.5 }}
               animate={{ opacity: [0.4, 0.7, 0.4] }}
               exit={{ opacity: 0, y: -20, position: 'absolute' }}
@@ -105,17 +105,17 @@ function TrustCounter({ memberCount, petCount }: { memberCount: number; petCount
               key={current.label}
               initial={{ y: 20, opacity: 0, filter: "blur(5px)" }}
               animate={{ y: 0, opacity: 1, filter: "blur(0px)" }}
-              className="text-3xl md:text-4xl font-sans font-medium text-white"
+              className="text-3xl md:text-4xl font-sans font-medium text-foreground"
             >
               {current.value} {current.label}
             </motion.span>
           )}
         </AnimatePresence>
       </div>
-      <span className="text-sm text-gray-400">Clan Trust</span>
-      <div className="w-full max-w-[120px] h-1.5 bg-white/10 rounded-full overflow-hidden">
+      <span className="text-sm text-muted-foreground">Clan Trust</span>
+      <div className="w-full max-w-[120px] h-1.5 bg-foreground/10 rounded-full overflow-hidden">
         <motion.div
-          className="h-full bg-white rounded-full"
+          className="h-full bg-foreground rounded-full"
           initial={{ width: 0 }}
           animate={{ width: loading ? 0 : "100%" }}
           transition={{ type: "spring", stiffness: 100, damping: 15, mass: 1 }}
@@ -151,12 +151,12 @@ function SecurityBadge() {
         <motion.div
           key={shield.id}
           className={`w-12 h-12 rounded-lg flex items-center justify-center ${
-            shield.active ? "bg-white/20" : "bg-white/5"
+            shield.active ? "bg-foreground/10" : "bg-foreground/5"
           }`}
           animate={{ scale: shield.active ? 1.1 : 1 }}
           transition={{ duration: 0.3 }}
         >
-          <Lock className={`w-5 h-5 ${shield.active ? "text-white" : "text-gray-600"}`} />
+          <Lock className={`w-5 h-5 ${shield.active ? "text-foreground" : "text-muted-foreground/60"}`} />
         </motion.div>
       ))}
     </div>
@@ -168,11 +168,11 @@ function ClanNetwork() {
 
   return (
     <div className="flex items-center justify-center h-full relative">
-      <Network className="w-16 h-16 text-white/80 z-10" />
+      <Network className="w-16 h-16 text-foreground/80 z-10" />
       {pulses.map((pulse) => (
         <motion.div
           key={pulse}
-          className="absolute w-16 h-16 border-2 border-white/30 rounded-full"
+          className="absolute w-16 h-16 border-2 border-foreground/20 rounded-full"
           initial={{ scale: 0.5, opacity: 1 }}
           animate={{ scale: 3, opacity: 0 }}
           transition={{
@@ -189,10 +189,10 @@ function ClanNetwork() {
 
 export function DashboardBento({ memberCount, petCount }: DashboardBentoProps) {
   return (
-    <section className="bg-zinc-950 px-6 py-24 min-h-screen flex items-center justify-center">
+    <section className="bg-background px-6 py-24 min-h-screen flex items-center justify-center">
       <div className="max-w-7xl w-full mx-auto">
         <motion.p
-          className="text-gray-400 text-sm uppercase tracking-widest mb-8"
+          className="text-muted-foreground text-sm uppercase tracking-widest mb-8"
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
@@ -204,25 +204,25 @@ export function DashboardBento({ memberCount, petCount }: DashboardBentoProps) {
         <div className="grid grid-cols-1 md:grid-cols-6 gap-4 auto-rows-[200px]">
           {/* Welcome - Tall (2x2) */}
           <motion.div
-            className="md:col-span-2 md:row-span-2 bg-zinc-900 border border-zinc-800 rounded-xl p-8 flex flex-col hover:border-zinc-700 transition-colors cursor-pointer overflow-hidden"
+            className="md:col-span-2 md:row-span-2 bg-card border border-border rounded-xl p-8 flex flex-col hover:border-foreground/20 transition-colors cursor-pointer overflow-hidden"
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            whileHover={{ scale: 1.02, backgroundColor: "rgba(39, 39, 42, 1)" }}
+            whileHover={{ scale: 1.02, backgroundColor: "rgba(244, 244, 245, 1)" }}
           >
             <div className="flex-1">
               <WelcomeType />
             </div>
             <div className="mt-4">
-              <h3 className="font-serif text-xl text-white font-medium">FamilyVault</h3>
-              <p className="text-gray-400 text-sm mt-1">Your family dashboard will appear here.</p>
+              <h3 className="font-serif text-xl text-foreground font-medium">FamilyVault</h3>
+              <p className="text-muted-foreground text-sm mt-1">Your family dashboard will appear here.</p>
             </div>
           </motion.div>
 
           {/* Nuclear Family - Standard (2x1) */}
           <Link href="/dashboard/nuclear-family" className="md:col-span-2 block h-full">
             <motion.div
-              className="bg-zinc-900 border border-zinc-800 rounded-xl h-full p-8 flex flex-col hover:border-zinc-700 transition-colors cursor-pointer overflow-hidden"
+              className="bg-card border border-border rounded-xl h-full p-8 flex flex-col hover:border-foreground/20 transition-colors cursor-pointer overflow-hidden"
               initial={{ opacity: 0, y: 30 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
@@ -233,8 +233,8 @@ export function DashboardBento({ memberCount, petCount }: DashboardBentoProps) {
                 <LayoutAnimation />
               </div>
               <div className="mt-4">
-                <h3 className="font-serif text-xl text-white font-medium">Nuclear Family</h3>
-                <p className="text-gray-400 text-sm mt-1">Personal records, health, pets</p>
+                <h3 className="font-serif text-xl text-foreground font-medium">Nuclear Family</h3>
+                <p className="text-muted-foreground text-sm mt-1">Personal records, health, pets</p>
               </div>
             </motion.div>
           </Link>
@@ -242,31 +242,31 @@ export function DashboardBento({ memberCount, petCount }: DashboardBentoProps) {
           {/* Family Tree - Tall (2x2) */}
           <Link href="/dashboard/family" className="md:col-span-2 md:row-span-2 block h-full">
             <motion.div
-              className="bg-zinc-900 border border-zinc-800 rounded-xl h-full p-6 flex flex-col hover:border-zinc-700 transition-colors cursor-pointer overflow-hidden"
+              className="bg-card border border-border rounded-xl h-full p-6 flex flex-col hover:border-foreground/20 transition-colors cursor-pointer overflow-hidden"
               initial={{ opacity: 0, y: 30 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ delay: 0.2 }}
-              whileHover={{ scale: 1.02, boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.5)" }}
+              whileHover={{ scale: 1.02, boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.15)" }}
             >
               <div className="flex-1 flex items-center justify-center">
                 <div className="relative">
                   <ClanNetwork />
                 </div>
               </div>
-              <div className="mt-auto relative z-20 bg-zinc-900/50 backdrop-blur-sm rounded-lg p-2">
-                <h3 className="font-serif text-xl text-white flex items-center gap-2 font-medium">
+              <div className="mt-auto relative z-20 bg-background/60 backdrop-blur-sm rounded-lg p-2">
+                <h3 className="font-serif text-xl text-foreground flex items-center gap-2 font-medium">
                   <Network className="w-5 h-5" />
                   Family Tree
                 </h3>
-                <p className="text-gray-400 text-sm mt-1">Full generational tree view</p>
+                <p className="text-muted-foreground text-sm mt-1">Full generational tree view</p>
               </div>
             </motion.div>
           </Link>
 
           {/* Clan Trust Summary - Standard (2x1) */}
           <motion.div
-            className="md:col-span-2 bg-zinc-900 border border-zinc-800 rounded-xl p-8 flex flex-col hover:border-zinc-700 transition-colors cursor-pointer overflow-hidden"
+            className="md:col-span-2 bg-card border border-border rounded-xl p-8 flex flex-col hover:border-foreground/20 transition-colors cursor-pointer overflow-hidden"
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
@@ -277,14 +277,14 @@ export function DashboardBento({ memberCount, petCount }: DashboardBentoProps) {
               <TrustCounter memberCount={memberCount} petCount={petCount} />
             </div>
             <div className="mt-4">
-              <h3 className="font-serif text-xl text-white font-medium">Clan Trust Summary</h3>
-              <p className="text-gray-400 text-sm mt-1">Household members and pets under protection.</p>
+              <h3 className="font-serif text-xl text-foreground font-medium">Clan Trust Summary</h3>
+              <p className="text-muted-foreground text-sm mt-1">Household members and pets under protection.</p>
             </div>
           </motion.div>
 
           {/* Protected Records - Wide (3x1) */}
           <motion.div
-            className="md:col-span-3 bg-zinc-900 border border-zinc-800 rounded-xl p-8 flex flex-col hover:border-zinc-700 transition-colors cursor-pointer overflow-hidden"
+            className="md:col-span-3 bg-card border border-border rounded-xl p-8 flex flex-col hover:border-foreground/20 transition-colors cursor-pointer overflow-hidden"
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
@@ -295,11 +295,11 @@ export function DashboardBento({ memberCount, petCount }: DashboardBentoProps) {
               <SecurityBadge />
             </div>
             <div className="mt-4">
-              <h3 className="font-serif text-xl text-white flex items-center gap-2 font-medium">
+              <h3 className="font-serif text-xl text-foreground flex items-center gap-2 font-medium">
                 <Lock className="w-5 h-5" />
                 Protected Records
               </h3>
-              <p className="text-gray-400 text-sm mt-1">
+              <p className="text-muted-foreground text-sm mt-1">
                 {memberCount} Household members · {petCount} Pets
               </p>
             </div>
@@ -307,7 +307,7 @@ export function DashboardBento({ memberCount, petCount }: DashboardBentoProps) {
 
           {/* Vance Ancestral Clan - Wide (3x1) */}
           <motion.div
-            className="md:col-span-3 bg-zinc-900 border border-zinc-800 rounded-xl p-8 flex flex-col hover:border-zinc-700 transition-colors cursor-pointer overflow-hidden"
+            className="md:col-span-3 bg-card border border-border rounded-xl p-8 flex flex-col hover:border-foreground/20 transition-colors cursor-pointer overflow-hidden"
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
@@ -315,11 +315,11 @@ export function DashboardBento({ memberCount, petCount }: DashboardBentoProps) {
             whileHover={{ scale: 0.98 }}
           >
             <div className="flex-1 flex items-center justify-center">
-              <Users className="w-16 h-16 text-white" />
+              <Users className="w-16 h-16 text-foreground" />
             </div>
             <div className="mt-4">
-              <h3 className="font-serif text-xl text-white font-medium">Vance Ancestral Clan</h3>
-              <p className="text-gray-400 text-sm mt-1">Joint family</p>
+              <h3 className="font-serif text-xl text-foreground font-medium">Vance Ancestral Clan</h3>
+              <p className="text-muted-foreground text-sm mt-1">Joint family</p>
             </div>
           </motion.div>
         </div>

@@ -15,7 +15,7 @@ function TypeTester() {
   return (
     <div className="flex items-center justify-center h-full">
       <motion.span
-        className="font-serif text-6xl md:text-8xl text-white font-medium"
+        className="font-serif text-6xl md:text-8xl text-foreground font-medium"
         animate={{ scale }}
         transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
       >
@@ -47,7 +47,7 @@ function LayoutAnimation() {
         {[1, 2, 3].map((i) => (
           <motion.div
             key={i}
-            className="bg-white/20 rounded-md h-5 w-full"
+            className="bg-foreground/15 rounded-md h-5 w-full"
             layout
             transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
           />
@@ -72,7 +72,7 @@ function SpeedIndicator() {
           {loading ? (
             <motion.div
               key="loader"
-              className="h-8 w-24 bg-white/10 rounded"
+              className="h-8 w-24 bg-foreground/10 rounded"
               initial={{ opacity: 0.5 }}
               animate={{ opacity: [0.4, 0.7, 0.4] }}
               exit={{ opacity: 0, y: -20, position: 'absolute' }}
@@ -83,17 +83,17 @@ function SpeedIndicator() {
               key="text"
               initial={{ y: 20, opacity: 0, filter: "blur(5px)" }}
               animate={{ y: 0, opacity: 1, filter: "blur(0px)" }}
-              className="text-3xl md:text-4xl font-sans font-medium text-white"
+              className="text-3xl md:text-4xl font-sans font-medium text-foreground"
             >
               100ms
             </motion.span>
           )}
         </AnimatePresence>
       </div>
-      <span className="text-sm text-gray-400">Load Time</span>
-      <div className="w-full max-w-[120px] h-1.5 bg-white/10 rounded-full overflow-hidden">
+      <span className="text-sm text-muted-foreground">Load Time</span>
+      <div className="w-full max-w-[120px] h-1.5 bg-foreground/10 rounded-full overflow-hidden">
         <motion.div
-          className="h-full bg-white rounded-full"
+          className="h-full bg-foreground rounded-full"
           initial={{ width: 0 }}
           animate={{ width: loading ? 0 : "100%" }}
           transition={{ type: "spring", stiffness: 100, damping: 15, mass: 1 }}
@@ -128,11 +128,11 @@ function SecurityBadge() {
       {shields.map((shield) => (
         <motion.div
           key={shield.id}
-          className={`w-12 h-12 rounded-lg flex items-center justify-center ${shield.active ? 'bg-white/20' : 'bg-white/5'}`}
+          className={`w-12 h-12 rounded-lg flex items-center justify-center ${shield.active ? 'bg-foreground/10' : 'bg-foreground/5'}`}
           animate={{ scale: shield.active ? 1.1 : 1 }}
           transition={{ duration: 0.3 }}
         >
-          <Lock className={`w-5 h-5 ${shield.active ? 'text-white' : 'text-gray-600'}`} />
+          <Lock className={`w-5 h-5 ${shield.active ? 'text-foreground' : 'text-muted-foreground/60'}`} />
         </motion.div>
       ))}
     </div>
@@ -144,11 +144,11 @@ function GlobalNetwork() {
 
   return (
     <div className="flex items-center justify-center h-full relative">
-      <Globe className="w-16 h-16 text-white/80 z-10" />
+      <Globe className="w-16 h-16 text-foreground/80 z-10" />
       {pulses.map((pulse) => (
         <motion.div
           key={pulse}
-          className="absolute w-16 h-16 border-2 border-white/30 rounded-full"
+          className="absolute w-16 h-16 border-2 border-foreground/20 rounded-full"
           initial={{ scale: 0.5, opacity: 1 }}
           animate={{ scale: 3, opacity: 0 }}
           transition={{
@@ -165,10 +165,10 @@ function GlobalNetwork() {
 
 function FeaturesSection() {
   return (
-    <section className="bg-zinc-950 px-6 py-24 min-h-screen flex items-center justify-center">
+    <section className="bg-background px-6 py-24 min-h-screen flex items-center justify-center">
       <div className="max-w-7xl w-full mx-auto">
         <motion.p
-          className="text-gray-400 text-sm uppercase tracking-widest mb-8"
+          className="text-muted-foreground text-sm uppercase tracking-widest mb-8"
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
@@ -181,24 +181,24 @@ function FeaturesSection() {
 
           {/* 1. Typography - Tall (2x2) */}
           <motion.div
-            className="md:col-span-2 md:row-span-2 bg-zinc-900 border border-zinc-800 rounded-xl p-8 flex flex-col hover:border-zinc-700 transition-colors cursor-pointer overflow-hidden"
+            className="md:col-span-2 md:row-span-2 bg-card border border-border rounded-xl p-8 flex flex-col hover:border-foreground/20 transition-colors cursor-pointer overflow-hidden"
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            whileHover={{ scale: 1.02, backgroundColor: "rgba(39, 39, 42, 1)" }}
+            whileHover={{ scale: 1.02, backgroundColor: "rgba(244, 244, 245, 1)" }}
           >
             <div className="flex-1">
               <TypeTester />
             </div>
             <div className="mt-4">
-              <h3 className="font-serif text-xl text-white font-medium">Typography</h3>
-              <p className="text-gray-400 text-sm mt-1">Beautiful, responsive type that scales perfectly.</p>
+              <h3 className="font-serif text-xl text-foreground font-medium">Typography</h3>
+              <p className="text-muted-foreground text-sm mt-1">Beautiful, responsive type that scales perfectly.</p>
             </div>
           </motion.div>
 
           {/* 2. Layouts - Standard (2x1) - Swapped with Global Network */}
           <motion.div
-            className="md:col-span-2 bg-zinc-900 border border-zinc-800 rounded-xl p-8 flex flex-col hover:border-zinc-700 transition-colors cursor-pointer overflow-hidden"
+            className="md:col-span-2 bg-card border border-border rounded-xl p-8 flex flex-col hover:border-foreground/20 transition-colors cursor-pointer overflow-hidden"
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
@@ -209,37 +209,37 @@ function FeaturesSection() {
               <LayoutAnimation />
             </div>
             <div className="mt-4">
-              <h3 className="font-serif text-xl text-white font-medium">Layouts</h3>
-              <p className="text-gray-400 text-sm mt-1">Flexible grids that adapt.</p>
+              <h3 className="font-serif text-xl text-foreground font-medium">Layouts</h3>
+              <p className="text-muted-foreground text-sm mt-1">Flexible grids that adapt.</p>
             </div>
           </motion.div>
 
           {/* 3. Global Network - Tall (2x2) - Swapped with Layouts */}
           <motion.div
-            className="md:col-span-2 md:row-span-2 bg-zinc-900 border border-zinc-800 rounded-xl p-6 flex flex-col hover:border-zinc-700 transition-colors cursor-pointer overflow-hidden"
+            className="md:col-span-2 md:row-span-2 bg-card border border-border rounded-xl p-6 flex flex-col hover:border-foreground/20 transition-colors cursor-pointer overflow-hidden"
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ delay: 0.2 }}
-            whileHover={{ scale: 1.02, boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.5)" }}
+            whileHover={{ scale: 1.02, boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.15)" }}
           >
             <div className="flex-1 flex items-center justify-center">
               <div className="relative">
                 <GlobalNetwork />
               </div>
             </div>
-            <div className="mt-auto relative z-20 bg-zinc-900/50 backdrop-blur-sm rounded-lg p-2">
-              <h3 className="font-serif text-xl text-white flex items-center gap-2 font-medium">
+            <div className="mt-auto relative z-20 bg-background/60 backdrop-blur-sm rounded-lg p-2">
+              <h3 className="font-serif text-xl text-foreground flex items-center gap-2 font-medium">
                 <Globe className="w-5 h-5" />
                 Global CDN
               </h3>
-              <p className="text-gray-400 text-sm mt-1">Lightning-fast content delivery worldwide with edge locations.</p>
+              <p className="text-muted-foreground text-sm mt-1">Lightning-fast content delivery worldwide with edge locations.</p>
             </div>
           </motion.div>
 
           {/* 4. Speed - Standard (2x1) */}
           <motion.div
-            className="md:col-span-2 bg-zinc-900 border border-zinc-800 rounded-xl p-8 flex flex-col hover:border-zinc-700 transition-colors cursor-pointer overflow-hidden"
+            className="md:col-span-2 bg-card border border-border rounded-xl p-8 flex flex-col hover:border-foreground/20 transition-colors cursor-pointer overflow-hidden"
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
@@ -250,14 +250,14 @@ function FeaturesSection() {
               <SpeedIndicator />
             </div>
             <div className="mt-4">
-              <h3 className="font-serif text-xl text-white font-medium">Speed</h3>
-              <p className="text-gray-400 text-sm mt-1">Blazing fast performance.</p>
+              <h3 className="font-serif text-xl text-foreground font-medium">Speed</h3>
+              <p className="text-muted-foreground text-sm mt-1">Blazing fast performance.</p>
             </div>
           </motion.div>
 
           {/* 5. Security - Wide (3x1) */}
           <motion.div
-            className="md:col-span-3 bg-zinc-900 border border-zinc-800 rounded-xl p-8 flex flex-col hover:border-zinc-700 transition-colors cursor-pointer overflow-hidden"
+            className="md:col-span-3 bg-card border border-border rounded-xl p-8 flex flex-col hover:border-foreground/20 transition-colors cursor-pointer overflow-hidden"
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
@@ -268,17 +268,17 @@ function FeaturesSection() {
               <SecurityBadge />
             </div>
             <div className="mt-4">
-              <h3 className="font-serif text-xl text-white flex items-center gap-2 font-medium">
+              <h3 className="font-serif text-xl text-foreground flex items-center gap-2 font-medium">
                 <Lock className="w-5 h-5" />
                 Security First
               </h3>
-              <p className="text-gray-400 text-sm mt-1">Enterprise-grade encryption and data protection built-in.</p>
+              <p className="text-muted-foreground text-sm mt-1">Enterprise-grade encryption and data protection built-in.</p>
             </div>
           </motion.div>
 
           {/* 6. Mobile Responsive - Wide (3x1) - Expanded to fill gap */}
           <motion.div
-            className="md:col-span-3 bg-zinc-900 border border-zinc-800 rounded-xl p-8 flex flex-col hover:border-zinc-700 transition-colors cursor-pointer overflow-hidden"
+            className="md:col-span-3 bg-card border border-border rounded-xl p-8 flex flex-col hover:border-foreground/20 transition-colors cursor-pointer overflow-hidden"
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
@@ -286,11 +286,11 @@ function FeaturesSection() {
             whileHover={{ scale: 0.98 }}
           >
             <div className="flex-1 flex items-center justify-center">
-              <Smartphone className="w-16 h-16 text-white" />
+              <Smartphone className="w-16 h-16 text-foreground" />
             </div>
             <div className="mt-4">
-              <h3 className="font-serif text-xl text-white font-medium">Mobile Ready</h3>
-              <p className="text-gray-400 text-sm mt-1">Optimized for all devices and screen sizes.</p>
+              <h3 className="font-serif text-xl text-foreground font-medium">Mobile Ready</h3>
+              <p className="text-muted-foreground text-sm mt-1">Optimized for all devices and screen sizes.</p>
             </div>
           </motion.div>
 
