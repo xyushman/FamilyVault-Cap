@@ -68,6 +68,9 @@ scratch/
 stash/
 *.mp4
 
+# Biometrics runtime state (face bank, queues, local uploads)
+biometrics/data/
+
 # Frontend lib folder (shadcn utils) - not a Python build artifact
 !frontend/lib/
 !frontend/lib/**

@@ -4,6 +4,9 @@ import * as React from "react";
 import { UploadCloud, X, Loader2, CheckCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
+const BIOMETRICS_URL =
+  process.env.NEXT_PUBLIC_BIOMETRICS_API_URL ?? "http://localhost:18002";
+
 export function MediaUploadWidget() {
   const [file, setFile] = React.useState<File | null>(null);
   const [status, setStatus] = React.useState<"idle" | "uploading" | "success" | "error">("idle");
@@ -22,7 +25,7 @@ export function MediaUploadWidget() {
     
     try {
       // 1. Get presigned URL
-      const urlRes = await fetch("http://localhost:8002/api/v1/biometrics/upload-url", {
+      const urlRes = await fetch(`${BIOMETRICS_URL}/api/v1/biometrics/upload-url`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -51,7 +54,7 @@ export function MediaUploadWidget() {
       else if (file.type.includes("pdf")) mediaType = "pdf";
       else if (file.type.includes("word") || file.type.includes("document")) mediaType = "docx";
 
-      const matchRes = await fetch("http://localhost:8002/api/v1/biometrics/match", {
+      const matchRes = await fetch(`${BIOMETRICS_URL}/api/v1/biometrics/match`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -66,12 +69,13 @@ export function MediaUploadWidget() {
         throw new Error(errorData.detail || "Failed to process media");
       }
       
+      const matchData = await matchRes.json();
       setStatus("success");
-      setMessage("Media successfully uploaded and routed.");
+      setMessage(matchData.status || "Media successfully uploaded and routed.");
       setFile(null);
-    } catch (err: any) {
+    } catch (err) {
       setStatus("error");
-      setMessage(err.message || "An error occurred during upload");
+      setMessage(err instanceof Error ? err.message : "An error occurred during upload");
     }
   };
 
