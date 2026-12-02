@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useEffect, useRef, type ReactNode } from "react";
+import Link from "next/link";
 import {
   ArrowRight,
   BadgeCheck,
@@ -359,6 +360,12 @@ export function TimeMachineClient({ timeline }: { timeline: Timeline }) {
             {timeline.span.start_year}–{timeline.span.end_year} · generated from{" "}
             <code>{timeline.generated_by}</code>
           </span>
+          <Button asChild size="sm" variant="outline" className="bg-white">
+            <Link href="/dashboard/time-machine/graph">
+              <GitBranch className="size-3.5" />
+              Family graph
+            </Link>
+          </Button>
         </div>
       </header>
 

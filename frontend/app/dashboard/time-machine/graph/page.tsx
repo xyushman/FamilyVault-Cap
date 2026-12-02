@@ -1,0 +1,46 @@
+import Link from "next/link";
+import { Clock3, Terminal } from "lucide-react";
+
+import { FamilyGraphClient } from "@/components/time-machine/family-graph-client";
+import { Button } from "@/components/ui/button";
+import { loadTimeline } from "@/lib/time-machine-server";
+
+export const dynamic = "force-dynamic";
+
+export default async function TimeMachineGraphPage() {
+  const { timeline, error } = await loadTimeline();
+
+  if (!timeline) {
+    return (
+      <div className="mx-auto max-w-3xl">
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-amber-700">
+            <Clock3 className="size-4" />
+            Time Machine graph
+          </div>
+          <h1 className="mt-2 text-xl font-semibold text-slate-900">
+            The timeline has not been generated yet
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-slate-700">
+            {error} The graph reads the same JSON the simulator writes.
+          </p>
+          <div className="mt-4 rounded-xl border border-amber-200 bg-white p-3 font-mono text-xs text-slate-700">
+            <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+              <Terminal className="size-3.5" />
+              From the repository root
+            </div>
+            python -m simulation.run_sim --out
+            frontend/public/time-machine/timeline.json
+          </div>
+          <div className="mt-4">
+            <Button asChild variant="outline" className="bg-white">
+              <Link href="/dashboard/time-machine">Back to split screen</Link>
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return <FamilyGraphClient timeline={timeline} />;
+}

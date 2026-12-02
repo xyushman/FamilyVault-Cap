@@ -12,6 +12,7 @@ read the workflow for the sprint you are working on.
 - [Biometrics live verification](deliverables/BIOMETRICS_LIVE_VERIFICATION.md) — dated evidence for the threshold fix, contract parity, live upload → match → ingest → inbox flow, and the remaining fixture blocker.
 - [Time Machine Phase 0](workflows/TIME_MACHINE_PHASE_0.md) — temporal graph, event simulator, kinship-bounded audience engine, and the measured over-sharing / review-load results.
 - [Time Machine Phase 1](workflows/TIME_MACHINE_PHASE_1.md) — live temporal Neo4j graph, the `/dashboard/time-machine` split-screen, and the year scrubber.
+- [Time Machine Phase 2](workflows/TIME_MACHINE_PHASE_2.md) — D3 force graph, event-aware slider, release lens, stale-edge ghosts, and revocation receipts.
 - [Collaboration protocol](COLLABORATION_PROTOCOL.md) — roles, branches, and PR rules.
 - [Mobile verification log](MOBILE_VERIFICATION_LOG.md) — device verification notes.
 

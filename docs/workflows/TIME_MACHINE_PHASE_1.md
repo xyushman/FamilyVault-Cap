@@ -187,9 +187,9 @@ The simulator suite includes a drift guard: if
 
 ## Limitations
 
-1. **No graph visualisation yet.** Phase 1 is text/chip based on purpose; the D3
-   force graph with the slider is Phase 2. The same `timeline.json` drives it,
-   so no data work is needed.
+1. ~~**No graph visualisation yet.**~~ **Done:** the D3 force graph and
+   event-aware slider are at `/dashboard/time-machine/graph`, over the same
+   `timeline.json`. See [Phase 2](./TIME_MACHINE_PHASE_2.md).
 2. **One fixture.** The page demonstrates the Vance family. The synthetic
    generator exists but is not wired into the page.
 3. **Ground truth is still modelled** (Phase 0 limitation 2) and **biometric

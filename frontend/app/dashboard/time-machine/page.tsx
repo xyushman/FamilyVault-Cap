@@ -1,34 +1,11 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import Link from "next/link";
 import { Clock3, Terminal } from "lucide-react";
 
 import { TimeMachineClient } from "@/components/time-machine/time-machine-client";
 import { Button } from "@/components/ui/button";
-import type { Timeline } from "@/lib/time-machine";
+import { loadTimeline } from "@/lib/time-machine-server";
 
 export const dynamic = "force-dynamic";
-
-const TIMELINE_PATH = path.join(
-  process.cwd(),
-  "public",
-  "time-machine",
-  "timeline.json",
-);
-
-async function loadTimeline(): Promise<
-  { timeline: Timeline; error: null } | { timeline: null; error: string }
-> {
-  try {
-    const raw = await readFile(TIMELINE_PATH, "utf8");
-    return { timeline: JSON.parse(raw) as Timeline, error: null };
-  } catch {
-    return {
-      timeline: null,
-      error: "No generated timeline found at public/time-machine/timeline.json.",
-    };
-  }
-}
 
 export default async function TimeMachinePage() {
   const { timeline, error } = await loadTimeline();
