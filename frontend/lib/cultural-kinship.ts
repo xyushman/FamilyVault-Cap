@@ -1,3 +1,5 @@
+import { GRAPH_URL } from "./config";
+
 export type CulturalKinshipResponse = {
   term: string;
   english: string;
@@ -5,8 +7,6 @@ export type CulturalKinshipResponse = {
   gotra?: string;
   path_node_ids: string[];
 };
-
-const GRAPH_URL = process.env.NEXT_PUBLIC_GRAPH_API_URL || "http://localhost:8001";
 
 export const CANONICAL_MEMBERS = {
   arthur: "00000000-0000-0000-0000-000000000001",

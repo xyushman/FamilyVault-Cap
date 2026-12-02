@@ -4,7 +4,11 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials, APIKeyHeader
 import jwt
 from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.future import select
 from app.core.config import settings
+from app.core.database import get_db
+from app.models.family import FamilyMembership
 
 security_scheme = HTTPBearer(auto_error=False)
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
@@ -104,8 +108,8 @@ async def get_current_user(
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
-    # 3. Local DEBUG mode fallback
-    if settings.DEBUG:
+    # 3. Local DEBUG mode fallback (never in production)
+    if settings.DEBUG and settings.ENVIRONMENT == "development":
         return AuthenticatedUser(
             user_id=UUID("00000000-0000-0000-0000-000000000001"),
             email="runeet@familyvault.app",
@@ -119,5 +123,41 @@ async def get_current_user(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Missing authentication credentials",
         headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+async def get_current_user_context(
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> AuthenticatedUser:
+    """Return the token identity enriched with family membership data.
+
+    Service-role callers and the DEBUG fallback already carry the canonical
+    demo family IDs, so skip the lookup for them. A real Supabase JWT only
+    carries the user id; endpoints that need household scoping use this
+    dependency instead of the low-level token verifier.
+    """
+    if user.role == "SERVICE_ROLE" or user.user_id.int == 0:
+        return user
+
+    if user.joint_family_id and user.nuclear_family_id:
+        return user
+
+    stmt = (
+        select(FamilyMembership)
+        .where(FamilyMembership.user_id == user.user_id)
+        .limit(1)
+    )
+    res = await db.execute(stmt)
+    membership = res.scalars().first()
+    if membership is None:
+        return user
+
+    return user.model_copy(
+        update={
+            "joint_family_id": membership.joint_family_id,
+            "nuclear_family_id": membership.nuclear_family_id,
+            "role": membership.role or user.role,
+        }
     )
 

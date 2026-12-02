@@ -20,6 +20,8 @@ from config import (
     IMAGE_FETCH_TIMEOUT_SECONDS,
     MATCH_THRESHOLD,
     MAX_IMAGE_BYTES,
+    MIN_BLUR_SCORE,
+    MIN_FACE_PIXELS,
     SUGGESTION_FLOOR,
     resolve_local_media_path,
 )
@@ -112,6 +114,41 @@ class FaceProcessor:
         return img
 
     # -- matching ------------------------------------------------------------
+    def assess_quality(self, image: np.ndarray, bbox) -> dict:
+        """Score a detected face for size and sharpness.
+
+        The check is deliberately conservative: it only flags clearly unusable
+        crops, so real family photos are not rejected for normal softness.
+        """
+        height, width = image.shape[:2]
+        x1, y1, x2, y2 = (int(round(float(coord))) for coord in bbox[:4])
+        left, top = max(0, x1), max(0, y1)
+        right, bottom = min(width, x2), min(height, y2)
+        face_pixels = max(0, min(right - left, bottom - top))
+
+        blur_score = 0.0
+        if right > left and bottom > top:
+            crop = image[top:bottom, left:right]
+            gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+            blur_score = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+
+        reasons: list[str] = []
+        if face_pixels < MIN_FACE_PIXELS:
+            reasons.append(
+                f"face too small ({face_pixels}px < {MIN_FACE_PIXELS}px)"
+            )
+        if blur_score < MIN_BLUR_SCORE:
+            reasons.append(
+                f"face too blurry (score {blur_score:.1f} < {MIN_BLUR_SCORE})"
+            )
+
+        return {
+            "face_pixels": face_pixels,
+            "blur_score": round(blur_score, 2),
+            "ok": not reasons,
+            "reasons": reasons,
+        }
+
     def get_matches(self, embedding, threshold: float | None = None) -> dict | None:
         """Best face-bank match for a 512D embedding, or None below threshold."""
         result = face_bank.match(
@@ -158,6 +195,7 @@ class FaceProcessor:
                 "bbox": bbox,
                 "match": matched_person,
                 "action_required": action_required,
+                "quality": self.assess_quality(img, bbox),
             }
             if suggested_persons:
                 result["suggested_persons"] = suggested_persons

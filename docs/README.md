@@ -6,6 +6,9 @@ read the workflow for the sprint you are working on.
 ## Core documents
 
 - [Architecture](ARCHITECTURE.md) — service layout, contracts, and data flow.
+- [End-to-end implementation plan](workflows/END_TO_END_IMPLEMENTATION_PLAN.md) — phased path from the current demo stack to a fully wired system.
+- [Remaining biometrics implementation](workflows/BIOMETRICS_REMAINING_IMPLEMENTATION.md) — implementation-ready workflow for the remaining biometric correctness, enrolment, routing, and CI work.
+- [Biometrics live verification](deliverables/BIOMETRICS_LIVE_VERIFICATION.md) — dated evidence for the threshold fix, contract parity, live upload → match → ingest → inbox flow, and the remaining fixture blocker.
 - [Collaboration protocol](COLLABORATION_PROTOCOL.md) — roles, branches, and PR rules.
 - [Mobile verification log](MOBILE_VERIFICATION_LOG.md) — device verification notes.
 

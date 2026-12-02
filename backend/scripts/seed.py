@@ -37,6 +37,7 @@ from app.models.user import User
 from app.models.health import HealthRecord
 from app.models.household import Pet, Property
 from app.models.document import Document
+from app.models.media import MediaContribution
 
 
 # ==============================================================================
@@ -74,6 +75,7 @@ async def seed():
         await session.execute(delete(Pet))
         await session.execute(delete(Property))
         await session.execute(delete(Document))
+        await session.execute(delete(MediaContribution))
         await session.execute(delete(User).where(User.id.in_(list(PERSON_IDS.values()))))
         await session.execute(delete(NuclearFamily).where(NuclearFamily.id.in_([NUCLEAR_A_ID, NUCLEAR_B_ID])))
         await session.execute(delete(JointFamily).where(JointFamily.id == JOINT_FAMILY_ID))
@@ -281,6 +283,105 @@ async def seed():
             ),
         ]
         session.add_all(docs_data)
+        await session.flush()
+
+        # 8. Seed media contributions (inbox + timeline demo data)
+        print("[8/8] Seeding Biometric Media Contributions...")
+        media_rows = [
+            MediaContribution(
+                id=UUID("44444444-4444-4444-4444-444444444401"),
+                joint_family_id=JOINT_FAMILY_ID,
+                uploader_id=PERSON_IDS["david"],
+                uploader_name="David Vance",
+                media_title="Sunday lunch at the haveli",
+                media_type="image/jpeg",
+                r2_storage_key="http://frontend:1111/group1.jpg",
+                thumbnail_url="/group1.jpg",
+                source_media_id="seed_group1",
+                matched_face_ids=[str(PERSON_IDS["david"]), str(PERSON_IDS["sarah"])],
+                confidence_scores={
+                    str(PERSON_IDS["david"]): 0.92,
+                    str(PERSON_IDS["sarah"]): 0.81,
+                },
+                biometric_result={
+                    "faces": [
+                        {
+                            "face_id": "seed_face_1",
+                            "bbox": [100, 50, 220, 170],
+                            "match": {
+                                "person_id": str(PERSON_IDS["david"]),
+                                "name": "David Vance",
+                                "confidence": 0.92,
+                            },
+                            "action_required": False,
+                        },
+                        {
+                            "face_id": "seed_face_2",
+                            "bbox": [300, 80, 410, 190],
+                            "match": None,
+                            "action_required": True,
+                            "suggested_persons": [
+                                {
+                                    "person_id": str(PERSON_IDS["sarah"]),
+                                    "name": "Sarah Vance",
+                                    "confidence": 0.81,
+                                }
+                            ],
+                        },
+                    ],
+                    "error": "one face needs review",
+                },
+                status="PENDING_INBOX",
+            ),
+            MediaContribution(
+                id=UUID("44444444-4444-4444-4444-444444444402"),
+                joint_family_id=JOINT_FAMILY_ID,
+                uploader_id=PERSON_IDS["sarah"],
+                uploader_name="Sarah Vance",
+                media_title="Group photo from the reunion",
+                media_type="image/jpeg",
+                r2_storage_key="http://frontend:1111/group2.jpg",
+                thumbnail_url="/group2.jpg",
+                source_media_id="seed_group2",
+                matched_face_ids=[str(PERSON_IDS["sarah"])],
+                confidence_scores={str(PERSON_IDS["sarah"]): 0.93},
+                biometric_result={
+                    "faces": [
+                        {
+                            "face_id": "seed_face_3",
+                            "bbox": [60, 40, 170, 160],
+                            "match": {
+                                "person_id": str(PERSON_IDS["sarah"]),
+                                "name": "Sarah Vance",
+                                "confidence": 0.93,
+                            },
+                            "action_required": False,
+                        }
+                    ]
+                },
+                status="AUTO_PUBLISHED",
+                approval_timestamp=datetime.now(timezone.utc),
+            ),
+            MediaContribution(
+                id=UUID("44444444-4444-4444-4444-444444444403"),
+                joint_family_id=JOINT_FAMILY_ID,
+                uploader_id=PERSON_IDS["robert"],
+                uploader_name="Robert Vance",
+                media_title="Voice note for the family",
+                media_type="audio/mpeg",
+                r2_storage_key="http://frontend:1111/group1.jpg",
+                thumbnail_url=None,
+                source_media_id="seed_audio_1",
+                matched_face_ids=[],
+                confidence_scores={},
+                biometric_result={
+                    "faces": [],
+                    "error": "non-image media always requires review",
+                },
+                status="PENDING_INBOX",
+            ),
+        ]
+        session.add_all(media_rows)
         await session.commit()
 
         print("\n=======================================================")
@@ -290,6 +391,7 @@ async def seed():
         print(f"  • Nuclear B ID:  {NUCLEAR_B_ID} (Michael & Clara)")
         print(f"  • 10 Personas Seeded (Arthur Vance ...0001 -> Emma Vance ...0010)")
         print(f"  • Pets, Properties, Health & Locked Time Capsules Ready")
+        print(f"  • 3 Media Contributions Seeded (inbox + timeline)")
         print("=======================================================\n")
 
 

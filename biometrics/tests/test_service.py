@@ -7,6 +7,7 @@ and offline-safe in CI.
 
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
@@ -55,7 +56,19 @@ def test_health_reports_state_and_threshold_parity():
 
 def test_threshold_matches_contract_constant():
     assert config.threshold_parity() is True
+    assert config.suggestion_floor_parity() is True
     assert config.MATCH_THRESHOLD == config.CONTRACT_MATCH_THRESHOLD
+    assert config.SUGGESTION_FLOOR == config.CONTRACT_SUGGESTION_FLOOR
+
+
+def test_r2_mode_requires_public_domain(monkeypatch):
+    import r2_client
+
+    monkeypatch.setattr(r2_client, "storage_mode", lambda: "r2")
+    monkeypatch.setattr(r2_client, "R2_PUBLIC_DOMAIN", "")
+
+    with pytest.raises(r2_client.R2ConfigurationError, match="R2_PUBLIC_DOMAIN"):
+        r2_client.generate_presigned_upload_url("photo.jpg", "image/jpeg")
 
 
 # -- face bank --------------------------------------------------------------
@@ -90,6 +103,119 @@ def test_enroll_requires_embedding_or_image():
         json={"person_id": "usr-1", "name": "Arthur Vance"},
     )
     assert res.status_code == 400
+
+
+def test_enroll_multiple_samples_merge_and_audit():
+    first = [0.001] * config.EMBEDDING_DIMENSION
+    second = [0.002] * config.EMBEDDING_DIMENSION
+    third = [0.003] * config.EMBEDDING_DIMENSION
+
+    res = client.post(
+        "/api/v1/biometrics/face-bank/enroll",
+        json={"person_id": "usr-2", "name": "Multi", "embeddings": [first, second]},
+    )
+    assert res.status_code == 200
+    assert res.json()["person"]["samples"] == 2
+
+    duplicate = client.post(
+        "/api/v1/biometrics/face-bank/enroll",
+        json={"person_id": "usr-2", "embedding": first, "merge": True},
+    )
+    assert duplicate.status_code == 200
+    assert duplicate.json()["person"]["samples"] == 2
+
+    added = client.post(
+        "/api/v1/biometrics/face-bank/enroll",
+        json={"person_id": "usr-2", "embedding": third, "merge": True},
+    )
+    assert added.status_code == 200
+    assert added.json()["person"]["samples"] == 3
+
+    audit = client.get("/api/v1/biometrics/face-bank/audit").json()
+    assert audit["count"] >= 1
+    assert any(
+        event.get("person_id") == "usr-2" and event["action"] == "enroll"
+        for event in audit["events"]
+    )
+
+
+def _image_face(quality_ok=True):
+    return {
+        "face_id": "face_img",
+        "bbox": [0.0, 0.0, 100.0, 100.0],
+        "embedding": [0.01] * config.EMBEDDING_DIMENSION,
+        "match": None,
+        "suggested_persons": [],
+        "quality": {
+            "ok": quality_ok,
+            "reasons": [] if quality_ok else ["face too blurry"],
+        },
+    }
+
+
+def test_image_enrolment_rejects_multiple_faces():
+    faces = [_image_face(), {**_image_face(), "face_id": "face_2"}]
+    with patch.object(
+        main.cluster_engine, "detect_and_cluster", return_value=faces
+    ):
+        res = client.post(
+            "/api/v1/biometrics/face-bank/enroll",
+            json={"person_id": "usr-3", "image_url": "http://x/g.jpg"},
+        )
+    assert res.status_code == 422
+    assert "exactly one" in res.json()["detail"]
+
+
+def test_image_enrolment_rejects_low_quality_unless_forced():
+    face = _image_face(quality_ok=False)
+    with patch.object(
+        main.cluster_engine, "detect_and_cluster", return_value=[face]
+    ):
+        rejected = client.post(
+            "/api/v1/biometrics/face-bank/enroll",
+            json={"person_id": "usr-4", "image_url": "http://x/a.jpg"},
+        )
+        forced = client.post(
+            "/api/v1/biometrics/face-bank/enroll",
+            json={
+                "person_id": "usr-4",
+                "image_url": "http://x/a.jpg",
+                "force": True,
+            },
+        )
+    assert rejected.status_code == 422
+    assert "quality gate" in rejected.json()["detail"]
+    assert forced.status_code == 200
+
+
+def test_group_detection_hides_embeddings_by_default():
+    import cluster_engine as cluster_module
+
+    class FakeFace:
+        bbox = np.array([10.0, 10.0, 110.0, 110.0])
+        normed_embedding = np.ones(config.EMBEDDING_DIMENSION) / np.sqrt(
+            config.EMBEDDING_DIMENSION
+        )
+
+    class FakeApp:
+        def get(self, image):
+            return [FakeFace()]
+
+    image = np.zeros((200, 200, 3), dtype=np.uint8)
+    with patch.object(
+        cluster_module.face_processor, "ensure_model", return_value=FakeApp()
+    ), patch.object(
+        cluster_module.face_processor, "download_image", return_value=image
+    ):
+        public = cluster_module.cluster_engine.detect_and_cluster("http://x/a.jpg")
+        internal = cluster_module.cluster_engine.detect_and_cluster(
+            "http://x/a.jpg", include_embeddings=True
+        )
+
+    assert "embedding" not in public[0]
+    assert "suggested_persons" in public[0]
+    assert "quality" in public[0]
+    assert len(internal[0]["embedding"]) == config.EMBEDDING_DIMENSION
 
 
 # -- matching & routing -----------------------------------------------------

@@ -1,0 +1,51 @@
+name: Biometrics Compose Smoke
+
+on:
+  pull_request:
+    branches: ["develop", "main"]
+  push:
+    branches: ["develop", "main"]
+
+jobs:
+  smoke:
+    name: Compose build + biometrics health
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Validate Compose file
+        run: docker compose config --quiet
+
+      - name: Build and start core services
+        env:
+          BIOMETRICS_PRELOAD_MODEL: "0"
+        run: docker compose up -d --build db biometrics backend
+
+      - name: Wait for biometrics health
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://localhost:18002/health > /tmp/biometrics-health.json; then
+              break
+            fi
+            sleep 5
+          done
+          cat /tmp/biometrics-health.json
+          grep -q '"parity":true' /tmp/biometrics-health.json
+          grep -q '"suggestion_floor"' /tmp/biometrics-health.json
+          grep -q '"samples"' /tmp/biometrics-health.json
+          grep -q '"quality_gate"' /tmp/biometrics-health.json
+
+      - name: Run biometrics unit tests
+        env:
+          BIOMETRICS_PRELOAD_MODEL: "0"
+        run: docker compose exec -T biometrics python -m pytest tests/test_service.py -q
+
+      - name: Show service status
+        if: always()
+        run: docker compose ps
+
+      - name: Stop services
+        if: always()
+        run: docker compose down

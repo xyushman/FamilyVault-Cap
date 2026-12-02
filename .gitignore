@@ -68,8 +68,14 @@ scratch/
 stash/
 *.mp4
 
-# Biometrics runtime state (face bank, queues, local uploads)
-biometrics/data/
+# Biometrics runtime state (face bank, queues, local uploads).
+# Keep the fixture documentation and mapping trackable, but ignore the actual
+# portraits and generated biometric data.
+biometrics/data/**
+!biometrics/data/fixtures/
+!biometrics/data/fixtures/faces/
+!biometrics/data/fixtures/faces/README.md
+!biometrics/data/fixtures/faces/map.json
 
 # Frontend lib folder (shadcn utils) - not a Python build artifact
 !frontend/lib/

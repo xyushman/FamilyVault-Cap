@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from app.core.database import get_db
-from app.core.security import get_current_user, AuthenticatedUser
+from app.core.security import get_current_user_context, AuthenticatedUser
 from app.models.household import Property
 from app.schemas.household import PropertyCreate, PropertyUpdate, PropertyResponse
 from app.schemas.common import APIResponse
@@ -16,7 +16,7 @@ router = APIRouter()
 async def list_properties(
     household_id: Optional[UUID] = Query(None, description="Filter by nuclear household"),
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[List[PropertyResponse]]:
     """List properties belonging to the user's joint clan (optional household filter)."""
     joint_family_id = current_user.joint_family_id or UUID("11111111-1111-1111-1111-111111111111")
@@ -40,7 +40,7 @@ async def list_properties(
 async def create_property(
     prop_in: PropertyCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[PropertyResponse]:
     """Register a new ancestral or household real estate asset."""
     if current_user.role not in ("ADMIN", "MEMBER"):
@@ -79,7 +79,7 @@ async def create_property(
 async def get_property(
     prop_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[PropertyResponse]:
     """Retrieve details for a specific clan real estate asset."""
     joint_family_id = current_user.joint_family_id or UUID("11111111-1111-1111-1111-111111111111")
@@ -106,7 +106,7 @@ async def update_property(
     prop_id: UUID,
     prop_in: PropertyUpdate,
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[PropertyResponse]:
     """Update property details, valuation, or ownership breakdown."""
     if current_user.role not in ("ADMIN", "MEMBER"):
@@ -145,7 +145,7 @@ async def update_property(
 async def delete_property(
     prop_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[dict]:
     """Delete a property record from clan assets."""
     if current_user.role not in ("ADMIN", "MEMBER"):

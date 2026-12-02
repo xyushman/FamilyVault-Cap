@@ -54,6 +54,14 @@ def test_media_inbox_and_triage_endpoints():
     assert len(data["data"]) == 1
     assert data["data"][0]["media_title"] == "Family Reunion Lunch"
 
+    # 1b. Test the status filter used by timeline/rejected views.
+    published_res = client.get("/api/v1/media/inbox?status=AUTO_PUBLISHED")
+    assert published_res.status_code == 200
+    assert published_res.json()["success"] is True
+
+    invalid_res = client.get("/api/v1/media/inbox?status=NOPE")
+    assert invalid_res.status_code == 400
+
     # 2. Test PATCH /api/v1/media/{media_id}/triage (Single Triage)
     triage_res = client.patch(
         f"/api/v1/media/{mock_media_id}/triage",

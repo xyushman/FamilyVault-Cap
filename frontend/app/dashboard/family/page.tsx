@@ -25,6 +25,7 @@ import fallbackTreeData from "@/contracts/graph-tree-response.json";
 import { KinshipPathGlowEdge, type KinshipEdgeData } from "@/components/family/KinshipPathGlow";
 import { PersonDrawer } from "@/components/family/PersonDrawer";
 import { fetchCulturalKinship, type CulturalKinshipResponse } from "@/lib/cultural-kinship";
+import { GRAPH_URL } from "@/lib/config";
 import {
   MilestoneNodeBadge,
   type MilestoneBadgeData,
@@ -335,8 +336,7 @@ function FamilyTreeCanvas() {
   );
 
   const loadTreeData = useCallback(async () => {
-    const graphBaseUrl =
-      process.env.NEXT_PUBLIC_GRAPH_API_URL || "http://localhost:8001";
+    const graphBaseUrl = GRAPH_URL;
     const rootPersonId = "00000000-0000-0000-0000-000000000001";
 
     const handlers = {

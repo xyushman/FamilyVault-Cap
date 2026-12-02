@@ -1,6 +1,11 @@
 "use client";
 
 import React from "react";
+import { API_URL } from "@/lib/config";
+
+export function buildEmergencyPassUrl(memberId: string): string {
+  return `${API_URL}/api/v1/health/emergency-pass/${memberId}`;
+}
 
 export type EmergencyPayload = {
   memberId: string;
@@ -35,7 +40,9 @@ export const CANONICAL_ELEANOR_ALERT: EmergencyPayload = {
     hospital: "AIIMS Cardiology Emergency Care",
     phone: "+91-11-26588500",
   },
-  signedTokenPassUrl: "https://familyvault.internal/api/v1/health/emergency-pass/eleanor-vance-24h",
+  signedTokenPassUrl: buildEmergencyPassUrl(
+    "00000000-0000-0000-0000-000000000002",
+  ),
   isActive: true,
 };
 
@@ -161,8 +168,18 @@ export function EmergencyAlertDossierModal({
                 Instant cryptographic token verification for first responders
               </p>
             </div>
-            <div className="flex h-12 w-12 items-center justify-center rounded border border-slate-300 bg-white font-mono text-[9px] font-bold text-slate-800 shadow-sm dark:bg-slate-800 dark:text-slate-100">
-              [QR]
+            <div className="flex flex-col items-end gap-1">
+              <div className="flex h-12 w-12 items-center justify-center rounded border border-slate-300 bg-white font-mono text-[9px] font-bold text-slate-800 shadow-sm dark:bg-slate-800 dark:text-slate-100">
+                [QR]
+              </div>
+              <a
+                href={alertData.signedTokenPassUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-md border border-rose-300 bg-white px-2 py-1 text-[10px] font-bold text-rose-700 hover:bg-rose-50"
+              >
+                Open 24h Pass
+              </a>
             </div>
           </div>
         </div>

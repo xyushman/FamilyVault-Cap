@@ -13,6 +13,7 @@
 // place to plug the session token in. With no token the backend answers 401
 // and the page falls back to mock data.
 
+import { API_URL as BACKEND_URL } from "./config";
 import { VIEWER_ID } from "./media-inbox";
 import { createClient } from "./supabase/client";
 
@@ -34,8 +35,6 @@ export type ActionResult = {
     message: string;
     capsule: Capsule | null;
 };
-
-const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL;
 
 // True when the list came from mock data. Actions then stay local, because
 // mock ids are not real UUIDs and the backend would reject them.

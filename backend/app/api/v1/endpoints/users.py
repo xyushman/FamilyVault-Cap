@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from app.core.database import get_db
-from app.core.security import get_current_user, AuthenticatedUser
+from app.core.security import get_current_user_context, AuthenticatedUser
 from app.models.user import User
 from app.models.family import FamilyMembership, NuclearFamily, JointFamily
 from app.models.household import Pet
@@ -46,7 +46,7 @@ def _compute_generation(user: User, membership: FamilyMembership) -> int:
 
 @router.get("/me", response_model=APIResponse[AuthenticatedUser])
 async def get_my_profile(
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[AuthenticatedUser]:
     """Retrieve authenticated user's profile and active family memberships."""
     return APIResponse(
@@ -59,7 +59,7 @@ async def get_my_profile(
 @router.get("/", response_model=APIResponse[List[UserResponse]])
 async def list_family_users(
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[List[UserResponse]]:
     """List all registered members in the joint clan."""
     stmt = select(User)
@@ -78,7 +78,7 @@ async def list_family_users(
 async def get_household_members_by_id(
     nuclear_family_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[List[HouseholdMemberResponse]]:
     """Retrieve full roster of household members (including pets) for nuclear family dashboard."""
     # Query family memberships joined with User and JointFamily
@@ -176,7 +176,7 @@ async def get_household_members_by_id(
 @router.get("/household/members", response_model=APIResponse[List[HouseholdMemberResponse]])
 async def get_my_household_members(
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[List[HouseholdMemberResponse]]:
     """Retrieve full roster of members and pets for current user's household."""
     target_household_id = current_user.nuclear_family_id
@@ -204,7 +204,7 @@ async def get_my_household_members(
 async def sync_clan_persons(
     clan_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[List[ClanPersonSyncResponse]]:
     """
     Dedicated Graph-Service Sync Endpoint.
@@ -285,7 +285,7 @@ async def sync_clan_persons(
 @router.get("/sync/persons", response_model=APIResponse[List[ClanPersonSyncResponse]])
 async def sync_default_clan_persons(
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[List[ClanPersonSyncResponse]]:
     """Sync endpoint defaulting to the authenticated user/service's clan or the primary seeded clan."""
     target_clan_id = current_user.joint_family_id

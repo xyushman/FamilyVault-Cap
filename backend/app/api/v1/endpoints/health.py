@@ -4,8 +4,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
+from app.core.config import settings
 from app.core.database import get_db
-from app.core.security import get_current_user, AuthenticatedUser
+from app.core.security import get_current_user_context, AuthenticatedUser
 from app.models.user import User
 from app.models.health import HealthRecord
 from app.models.family import FamilyMembership
@@ -45,7 +46,7 @@ async def get_system_health() -> APIResponse[dict]:
 async def generate_emergency_dossier(
     user_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[EmergencyDossierResponse]:
     """
     Emergency Red Alert Protocol:
@@ -177,7 +178,9 @@ async def get_emergency_pass(
             "hospital": "AIIMS Cardiology Emergency Care",
             "phone": "+91-11-26588500",
         },
-        "signedTokenPassUrl": f"https://familyvault.internal/api/v1/health/emergency-pass/{pass_token}",
+        "signedTokenPassUrl": (
+            f"{settings.PUBLIC_API_BASE_URL}/api/v1/health/emergency-pass/{pass_token}"
+        ),
         "isActive": True,
         "cryptographicSignature": token_sig,
         "expiresAt": (compiled_at).isoformat(),
@@ -194,7 +197,7 @@ async def get_emergency_pass(
 async def trigger_emergency_alert(
     payload: dict,
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[dict]:
     """
     Sprint 5 Red Alert Broadcast:

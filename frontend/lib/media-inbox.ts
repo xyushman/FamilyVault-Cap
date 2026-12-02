@@ -17,6 +17,9 @@
 // With no backend URL configured, or when the inbox is on mock data, triage
 // runs in mock mode and always succeeds.
 
+import { API_URL as BACKEND_URL, GRAPH_URL } from "./config";
+import { MATCH_THRESHOLD, SUGGESTION_FLOOR } from "./biometric-contract";
+
 export type InboxStatus = "pending" | "accepted" | "rejected";
 
 export type InboxFace = {
@@ -41,8 +44,9 @@ export type InboxItem = {
 };
 
 // Sprint 4 spec: >= 0.85 auto-tags, 0.70 to 0.85 needs a head's decision.
-export const AUTO_THRESHOLD = 0.85;
-export const INBOX_FLOOR = 0.7;
+// Values are generated from contracts/MATCH_CONSTANTS.json.
+export const AUTO_THRESHOLD = MATCH_THRESHOLD;
+export const INBOX_FLOOR = SUGGESTION_FLOOR;
 
 // True for the canned 00000000-0000-0000-0000-0000000000NN seed ids and real
 // DB ids alike. Mock inbox items (e.g. "med_mock_001") are NOT UUIDs and must
@@ -157,43 +161,97 @@ const mockInbox: InboxItem[] = [
     },
 ];
 
-const GRAPH_URL = process.env.NEXT_PUBLIC_GRAPH_API_URL;
-// Check the real env var name with: grep -n "process.env" lib/nuclear-family.ts
-const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL;
-
 // Shape of one backend MediaContributionResponse used by the inbox mapper.
+type BackendFace = {
+    face_id: string;
+    bbox?: number[] | null;
+    match?: { person_id: string; name: string; confidence: number } | null;
+    action_required?: boolean;
+    suggested_persons?: Array<{ person_id: string; name: string; confidence: number }> | null;
+};
+
 type BackendMediaContribution = {
     id: string;
     media_type?: string | null;
     uploader_id?: string | null;
+    uploader_name?: string | null;
     created_at?: string | null;
     confidence_scores?: Record<string, number | string> | null;
+    matched_face_ids?: string[] | null;
+    biometric_result?: {
+        faces?: BackendFace[] | null;
+        error?: string | null;
+        thumbnail_url?: string | null;
+    } | null;
+    thumbnail_url?: string | null;
+    status?: string | null;
 };
 
-// Maps one backend MediaContributionResponse to an InboxItem.
-// The backend has no bbox, face names or thumbnail URL yet, so those stay
-// empty. Faces come from the confidence_scores dict ({ face_id: score }).
+// Maps one backend MediaContributionResponse to an InboxItem. New rows carry
+// the full biometric payload (bboxes, names, suggestions); legacy rows that
+// only have confidence_scores still render without crashing.
 function normalizeBackendItem(raw: BackendMediaContribution): InboxItem {
-    const scores = raw.confidence_scores ?? {};
-    const faces: InboxFace[] = Object.keys(scores).map((faceId) => ({
-        faceId,
-        bbox: [0, 0, 0, 0],
-        confidence: Number(scores[faceId]) || 0,
-        name: "",
-        suggested: [],
-    }));
+    const biometricFaces = raw.biometric_result?.faces ?? [];
+    let faces: InboxFace[] = biometricFaces.map((face) => {
+        const match = face.match;
+        const suggested = (face.suggested_persons ?? []).map((person) => ({
+            personId: person.person_id,
+            name: person.name,
+            confidence: person.confidence,
+        }));
+        const bbox = face.bbox?.length === 4 ? face.bbox : [0, 0, 0, 0];
+        return {
+            faceId: face.face_id,
+            bbox: bbox as [number, number, number, number],
+            confidence: match?.confidence ?? suggested[0]?.confidence ?? 0,
+            name: match?.name ?? suggested[0]?.name ?? "",
+            suggested,
+        };
+    });
+
+    if (faces.length === 0 && raw.confidence_scores) {
+        faces = Object.entries(raw.confidence_scores).map(([personId, score]) => ({
+            faceId: personId,
+            bbox: [0, 0, 0, 0],
+            confidence: Number(score) || 0,
+            name: "",
+            suggested: [],
+        }));
+    }
+
+    const statusMap: Record<string, InboxStatus> = {
+        PENDING_INBOX: "pending",
+        AUTO_PUBLISHED: "accepted",
+        REJECTED: "rejected",
+    };
+
     return {
         mediaId: raw.id,
         mediaType: String(raw.media_type ?? "image").split("/")[0],
-        thumbnailUrl: "",
+        thumbnailUrl: raw.thumbnail_url ?? raw.biometric_result?.thumbnail_url ?? "",
         uploadedBy: raw.uploader_id ?? "",
-        uploadedByName: "",
+        uploadedByName: raw.uploader_name ?? "",
         uploadedAt: raw.created_at ?? "",
         pendingFaces: faces.filter((f) => f.confidence < AUTO_THRESHOLD).length,
         kinship: "",
-        status: "pending",
+        status: statusMap[raw.status ?? "PENDING_INBOX"] ?? "pending",
         faces,
     };
+}
+
+async function authHeaders(): Promise<Record<string, string>> {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    try {
+        const { createClient } = await import("./supabase/client");
+        const supabase = createClient();
+        const { data } = await supabase.auth.getSession();
+        if (data.session?.access_token) {
+            headers.Authorization = `Bearer ${data.session.access_token}`;
+        }
+    } catch {
+        // Demo mode without Supabase: the backend DEBUG fallback handles it.
+    }
+    return headers;
 }
 
 export async function getInbox(): Promise<InboxItem[]> {
@@ -203,6 +261,7 @@ export async function getInbox(): Promise<InboxItem[]> {
     try {
         const res = await fetch(`${BACKEND_URL}/api/v1/media/inbox`, {
             cache: "no-store",
+            headers: await authHeaders(),
         });
         if (!res.ok) throw new Error(`getInbox fetch failed: ${res.status}`);
         const json = await res.json();
@@ -226,12 +285,12 @@ export async function getKinshipLabel(
     }
     try {
         const res = await fetch(
-            `${GRAPH_URL}/api/graph/kinship?person_a=${VIEWER_ID}&person_b=${personId}`,
+            `${GRAPH_URL}/api/graph/kinship/${VIEWER_ID}/${personId}`,
             { cache: "no-store" },
         );
         if (!res.ok) throw new Error(`getKinshipLabel fetch failed: ${res.status}`);
         const data = await res.json();
-        return data.label ?? fallback;
+        return data.kinship_label ?? data.label ?? fallback;
     } catch (err) {
         console.warn("[media-inbox] getKinshipLabel falling back:", err);
         return fallback;
@@ -249,7 +308,7 @@ export async function triageMedia(
     try {
         const res = await fetch(`${BACKEND_URL}/api/v1/media/${mediaId}/triage`, {
             method: "PATCH",
-            headers: { "Content-Type": "application/json" },
+            headers: await authHeaders(),
             body: JSON.stringify({
                 status: status === "accepted" ? "AUTO_PUBLISHED" : "REJECTED",
             }),
@@ -281,7 +340,7 @@ export async function triageBatch(
     try {
         const res = await fetch(`${BACKEND_URL}/api/v1/media/batch-triage`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: await authHeaders(),
             body: JSON.stringify({
                 media_ids: realIds,
                 status: status === "accepted" ? "AUTO_PUBLISHED" : "REJECTED",

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from app.core.database import get_db
-from app.core.security import get_current_user, AuthenticatedUser
+from app.core.security import get_current_user_context, AuthenticatedUser
 from app.models.household import Pet
 from app.schemas.household import PetCreate, PetUpdate, PetResponse
 from app.schemas.common import APIResponse
@@ -15,7 +15,7 @@ router = APIRouter()
 @router.get("/", response_model=APIResponse[List[PetResponse]])
 async def list_pets(
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[List[PetResponse]]:
     """List pets belonging strictly to the current user's nuclear household."""
     if not current_user.nuclear_family_id:
@@ -40,7 +40,7 @@ async def list_pets(
 async def create_pet(
     pet_in: PetCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[PetResponse]:
     """Register a new pet under the user's nuclear household."""
     nuclear_family_id = current_user.nuclear_family_id or UUID("22222222-2222-2222-2222-222222222222")
@@ -70,7 +70,7 @@ async def create_pet(
 async def get_pet(
     pet_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[PetResponse]:
     """Retrieve details for a specific pet within the user's household."""
     stmt = select(Pet).where(Pet.id == pet_id)
@@ -98,7 +98,7 @@ async def update_pet(
     pet_id: UUID,
     pet_in: PetUpdate,
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[PetResponse]:
     """Update pet details (vaccination log, breed, microchip)."""
     stmt = select(Pet).where(Pet.id == pet_id)
@@ -132,7 +132,7 @@ async def update_pet(
 async def delete_pet(
     pet_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[dict]:
     """Delete a pet record from household assets."""
     stmt = select(Pet).where(Pet.id == pet_id)

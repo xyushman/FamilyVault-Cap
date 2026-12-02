@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from app.core.database import get_db
-from app.core.security import get_current_user, AuthenticatedUser
+from app.core.security import get_current_user_context, AuthenticatedUser
 from app.models.document import Document
 from app.schemas.document import (
     DocumentCreate,
@@ -23,7 +23,7 @@ async def list_documents(
     category: Optional[str] = Query(None, description="Filter by category"),
     visibility: Optional[str] = Query(None, description="Filter by visibility tier"),
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[List[DocumentResponse]]:
     """List documents accessible to current authenticated user subject to 3-tier RLS."""
     joint_family_id = current_user.joint_family_id or UUID("11111111-1111-1111-1111-111111111111")
@@ -70,7 +70,7 @@ async def list_documents(
 async def create_document(
     doc_in: DocumentCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[DocumentResponse]:
     """Upload metadata for a new document or milestone-locked time capsule."""
     if current_user.role not in ("ADMIN", "MEMBER"):
@@ -115,7 +115,7 @@ async def create_document(
 async def get_document(
     doc_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[DocumentResponse]:
     """Retrieve document details, enforcing Three-Tier RLS and milestone locks."""
     stmt = select(Document).where(Document.id == doc_id)
@@ -173,7 +173,7 @@ async def update_document(
     doc_id: UUID,
     doc_in: DocumentUpdate,
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[DocumentResponse]:
     """Update document metadata. Allowed only for uploader or clan ADMIN."""
     stmt = select(Document).where(Document.id == doc_id)
@@ -212,7 +212,7 @@ async def unlock_time_capsule(
     doc_id: UUID,
     unlock_in: Optional[TimeCapsuleUnlockRequest] = None,
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[DocumentResponse]:
     """
     Milestone Time Capsule unlock and multi-trustee sign-off route.
@@ -287,7 +287,7 @@ async def unlock_time_capsule(
 async def sign_milestone_document(
     doc_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[DocumentResponse]:
     """
     Sprint 5 Multi-Trustee Governance:
@@ -330,7 +330,7 @@ async def sign_milestone_document(
 async def get_milestone_badges(
     recipient_id: Optional[UUID] = Query(None, description="Filter milestones by target recipient"),
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[List[dict]]:
     """
     Sprint 5 Milestone Badging Endpoint:
@@ -369,7 +369,7 @@ async def get_milestone_badges(
 async def delete_document(
     doc_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(get_current_user_context),
 ) -> APIResponse[dict]:
     """Delete a document record from vault."""
     stmt = select(Document).where(Document.id == doc_id)

@@ -201,6 +201,10 @@ CREATE TABLE IF NOT EXISTS media_contributions (
     -- Biometric AI Pipeline Results (InsightFace 512D)
     matched_face_ids JSONB DEFAULT '[]'::jsonb NOT NULL, -- Array of users.id UUIDs
     confidence_scores JSONB DEFAULT '{}'::jsonb NOT NULL, -- Map: { "<UUID>": 0.94 }
+    biometric_result JSONB DEFAULT '{}'::jsonb NOT NULL, -- Full match payload for the inbox
+    thumbnail_url TEXT,
+    source_media_id TEXT,
+    uploader_name VARCHAR(255),
     
     -- Inbox Workflow Status
     status media_status DEFAULT 'PENDING_INBOX' NOT NULL,

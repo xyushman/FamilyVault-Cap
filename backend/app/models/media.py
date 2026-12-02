@@ -20,6 +20,10 @@ class MediaContribution(Base, TimestampMixin):
     # Biometric AI Results
     matched_face_ids = Column(JSONB, default=list, nullable=False)  # List of users.id UUID strings
     confidence_scores = Column(JSONB, default=dict, nullable=False)  # Map: { "<UUID>": 0.94 }
+    biometric_result = Column(JSONB, default=dict, nullable=False)  # Full match payload for the inbox
+    thumbnail_url = Column(Text, nullable=True)
+    source_media_id = Column(Text, nullable=True)
+    uploader_name = Column(String(255), nullable=True)
 
     # Inbox Workflow Status
     status = Column(

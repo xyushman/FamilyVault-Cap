@@ -1,6 +1,8 @@
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional
+import os
 import time
 
 
@@ -10,6 +12,22 @@ import kinship
 import trustee
 
 app = FastAPI(title="FamilyVault Graph Service")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        origin.strip()
+        for origin in os.getenv(
+            "GRAPH_CORS_ORIGINS",
+            "http://localhost:1111,http://127.0.0.1:1111,"
+            "http://localhost:3000,http://127.0.0.1:3000",
+        ).split(",")
+        if origin.strip()
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.on_event("startup")
@@ -327,6 +345,38 @@ def get_kinship_rich(from_id: str, to_id: str, max_depth: int = 8):
             ),
         )
     return result
+
+
+@app.get("/api/graph/kinship/cultural/{from_id}/{to_id}")
+def get_cultural_kinship(from_id: str, to_id: str, max_depth: int = 8):
+    """Frontend-shaped cultural kinship response.
+
+    Returns { term, english, generational_depth, gotra, path_node_ids } so
+    the family-tree drawer can render a cultural term without knowing the
+    rich graph contract.
+    """
+    result = kinship.get_kinship_path_rich(from_id, to_id, max_depth=max_depth)
+    if result is None:
+        raise HTTPException(status_code=404, detail="No kinship path found")
+
+    label = result.get("kinship_label") or "Ristedaar"
+    english_map = {
+        "Chacha": "Paternal Uncle",
+        "Tauji": "Elder Paternal Uncle",
+        "Bua": "Paternal Aunt",
+        "Mama": "Maternal Uncle",
+        "Masi": "Maternal Aunt",
+    }
+    from_node = result.get("from_node") or {}
+    to_node = result.get("to_node") or {}
+
+    return {
+        "term": label,
+        "english": english_map.get(label, "Family Kin"),
+        "generational_depth": int(result.get("path_length") or 0),
+        "gotra": from_node.get("gotra") or to_node.get("gotra"),
+        "path_node_ids": result.get("path_node_ids", []),
+    }
 
 
 # ---------------------------------------------------------------------------

@@ -5,8 +5,10 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "npm run sync:biometric-contract",
     "build": "next build",
     "start": "next start",
+    "sync:biometric-contract": "node ../scripts/sync-biometric-contract.mjs",
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit",

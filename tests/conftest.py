@@ -12,3 +12,6 @@ import tempfile
 os.environ.setdefault(
     "BIOMETRICS_DATA_DIR", tempfile.mkdtemp(prefix="biometrics-root-tests-")
 )
+# tests/test_biometric_edgecases.py imports biometrics/main.py; loading the
+# InsightFace weights is unnecessary for mocked tests and fails on CI runners.
+os.environ.setdefault("BIOMETRICS_PRELOAD_MODEL", "0")

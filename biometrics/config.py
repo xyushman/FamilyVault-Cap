@@ -26,9 +26,17 @@ DATA_DIR = Path(os.getenv("BIOMETRICS_DATA_DIR", str(SERVICE_DIR / "data")))
 DEFAULT_MATCH_THRESHOLD = 0.85
 # Suggestions below the auto-publish threshold but above this floor are shown
 # to a human reviewer (Sprint 4: "0.70 to 0.85 needs a head's decision").
-SUGGESTION_FLOOR = float(os.getenv("SUGGESTION_FLOOR", "0.70"))
+DEFAULT_SUGGESTION_FLOOR = 0.70
 EMBEDDING_DIMENSION = 512
 MAX_FACES = int(os.getenv("MAX_FACES", "15"))
+# A person may keep several samples (different photos/angles). Matching uses the
+# best score across samples, which is more robust than a single template.
+MAX_SAMPLES_PER_PERSON = int(os.getenv("MAX_SAMPLES_PER_PERSON", "10"))
+
+# Face-quality gate. Detected faces below either bound are flagged and refused
+# for enrolment; they still route to the inbox for human review when matching.
+MIN_FACE_PIXELS = int(os.getenv("MIN_FACE_PIXELS", "48"))
+MIN_BLUR_SCORE = float(os.getenv("MIN_BLUR_SCORE", "15"))
 
 # Matches the 15-minute R2 presigned lifetime from Sprint 3.
 PRESIGN_EXPIRATION_SECONDS = int(os.getenv("PRESIGN_EXPIRATION_SECONDS", "900"))
@@ -70,6 +78,7 @@ if CONTRACT_PATH is not None:
         CONTRACT = {}
 
 CONTRACT_MATCH_THRESHOLD = CONTRACT.get("MATCH_THRESHOLD")
+CONTRACT_SUGGESTION_FLOOR = CONTRACT.get("SUGGESTION_FLOOR")
 
 
 def _resolve_threshold() -> tuple[float, str]:
@@ -81,7 +90,17 @@ def _resolve_threshold() -> tuple[float, str]:
     return DEFAULT_MATCH_THRESHOLD, "default"
 
 
+def _resolve_suggestion_floor() -> tuple[float, str]:
+    env_value = os.getenv("SUGGESTION_FLOOR")
+    if env_value not in (None, ""):
+        return float(env_value), "env"
+    if CONTRACT_SUGGESTION_FLOOR is not None:
+        return float(CONTRACT_SUGGESTION_FLOOR), "contract"
+    return DEFAULT_SUGGESTION_FLOOR, "default"
+
+
 MATCH_THRESHOLD, THRESHOLD_SOURCE = _resolve_threshold()
+SUGGESTION_FLOOR, SUGGESTION_FLOOR_SOURCE = _resolve_suggestion_floor()
 
 
 def threshold_parity() -> bool | None:
@@ -89,6 +108,13 @@ def threshold_parity() -> bool | None:
     if CONTRACT_MATCH_THRESHOLD is None:
         return None
     return abs(MATCH_THRESHOLD - float(CONTRACT_MATCH_THRESHOLD)) < 1e-9
+
+
+def suggestion_floor_parity() -> bool | None:
+    """True when the effective suggestion floor equals the contract value."""
+    if CONTRACT_SUGGESTION_FLOOR is None:
+        return None
+    return abs(SUGGESTION_FLOOR - float(CONTRACT_SUGGESTION_FLOOR)) < 1e-9
 
 
 def storage_mode() -> str:

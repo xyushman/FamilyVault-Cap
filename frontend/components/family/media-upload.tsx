@@ -3,9 +3,8 @@
 import * as React from "react";
 import { UploadCloud, X, Loader2, CheckCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-
-const BIOMETRICS_URL =
-  process.env.NEXT_PUBLIC_BIOMETRICS_API_URL ?? "http://localhost:18002";
+import { API_URL, BIOMETRICS_URL } from "@/lib/config";
+import { createClient } from "@/lib/supabase/client";
 
 export function MediaUploadWidget() {
   const [file, setFile] = React.useState<File | null>(null);
@@ -46,32 +45,45 @@ export function MediaUploadWidget() {
       
       if (!uploadRes.ok) throw new Error("Failed to upload to R2");
       
-      // 3. Match faces and route
-      let mediaType = "document";
-      if (file.type.startsWith("image/")) mediaType = "image";
-      else if (file.type.startsWith("video/")) mediaType = "video";
-      else if (file.type.startsWith("audio/")) mediaType = "audio";
-      else if (file.type.includes("pdf")) mediaType = "pdf";
-      else if (file.type.includes("word") || file.type.includes("document")) mediaType = "docx";
+      // 3. Ask the Core Backend to run biometrics and persist the inbox row.
+      // The backend holds the service-to-service biometrics key; the browser
+      // only knows the public upload URL returned in step 1.
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      try {
+        const supabase = createClient();
+        const { data } = await supabase.auth.getSession();
+        if (data.session?.access_token) {
+          headers.Authorization = `Bearer ${data.session.access_token}`;
+        }
+      } catch {
+        // Demo mode without Supabase: the backend DEBUG fallback handles it.
+      }
 
-      const matchRes = await fetch(`${BIOMETRICS_URL}/api/v1/biometrics/match`, {
+      const ingestRes = await fetch(`${API_URL}/api/v1/media/ingest`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
-          media_id: `media_${Date.now()}`,
-          r2_url: urlData.public_url,
-          media_type: mediaType,
+          media_title: file.name,
+          media_type: file.type || "application/octet-stream",
+          r2_storage_key: urlData.public_url,
+          thumbnail_url: file.type.startsWith("image/") ? urlData.public_url : null,
+          source_media_id: `media_${Date.now()}`,
         }),
       });
-      
-      if (!matchRes.ok) {
-        const errorData = await matchRes.json();
-        throw new Error(errorData.detail || "Failed to process media");
+
+      if (!ingestRes.ok) {
+        const errorData = await ingestRes.json().catch(() => ({}));
+        const detail = errorData.detail || errorData.message;
+        throw new Error(
+          typeof detail === "string" ? detail : "Failed to persist media",
+        );
       }
-      
-      const matchData = await matchRes.json();
+
+      const ingestData = await ingestRes.json();
       setStatus("success");
-      setMessage(matchData.status || "Media successfully uploaded and routed.");
+      setMessage(ingestData.message || "Media successfully uploaded and routed.");
       setFile(null);
     } catch (err) {
       setStatus("error");

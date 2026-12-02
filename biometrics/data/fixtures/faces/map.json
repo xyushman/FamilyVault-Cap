@@ -1,0 +1,24 @@
+{
+  "status": "partial",
+  "note": "Demo group-photo crops whose identities were confirmed by exact 512D embedding match against the live face bank. Actual crop images are git-ignored.",
+  "faces": [
+    {
+      "key": "arthur",
+      "person_id": "00000000-0000-0000-0000-000000000001",
+      "name": "Arthur Vance",
+      "source": "group1.jpg",
+      "source_url": "http://frontend:1111/group1.jpg",
+      "bbox": [681.2425537109375, 245.4783935546875, 765.5851440429688, 358.40216064453125],
+      "match_confidence": 1.0
+    },
+    {
+      "key": "eleanor",
+      "person_id": "00000000-0000-0000-0000-000000000002",
+      "name": "Eleanor Vance",
+      "source": "group2.jpg",
+      "source_url": "http://frontend:1111/group2.jpg",
+      "bbox": [642.4339599609375, 293.0954895019531, 708.2161865234375, 386.7281799316406],
+      "match_confidence": 1.0
+    }
+  ]
+}

@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -25,11 +26,18 @@ from config import (
     API_KEY,
     CONTRACT_MATCH_THRESHOLD,
     DATA_DIR,
+    EMBEDDING_DIMENSION,
     MATCH_THRESHOLD,
+    MAX_SAMPLES_PER_PERSON,
     MAX_UPLOAD_BYTES,
+    MIN_BLUR_SCORE,
+    MIN_FACE_PIXELS,
+    SUGGESTION_FLOOR,
+    SUGGESTION_FLOOR_SOURCE,
     THRESHOLD_SOURCE,
     UPLOADS_DIR,
     threshold_parity,
+    suggestion_floor_parity,
     storage_mode,
 )
 from face_bank import face_bank
@@ -68,6 +76,22 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="FamilyVault Biometrics Service", lifespan=lifespan)
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        origin.strip()
+        for origin in os.getenv(
+            "BIOMETRICS_CORS_ORIGINS",
+            "http://localhost:1111,http://127.0.0.1:1111,"
+            "http://localhost:3000,http://127.0.0.1:3000",
+        ).split(",")
+        if origin.strip()
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 
 # --------------------------------------------------------------------------- #
 # Auth (optional shared API key; disabled unless BIOMETRICS_API_KEY is set)
@@ -75,6 +99,24 @@ app = FastAPI(title="FamilyVault Biometrics Service", lifespan=lifespan)
 def require_api_key(x_api_key: Optional[str] = Header(default=None)) -> None:
     if API_KEY and x_api_key != API_KEY:
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
+
+
+def require_read_access(x_api_key: Optional[str] = Header(default=None)) -> None:
+    """Protect audit/face-bank reads outside local development.
+
+    Local demo and tests keep the open read path so the existing workflow does
+    not require a key. A shared deployment must set BIOMETRICS_API_KEY.
+    """
+    debug_enabled = os.getenv("DEBUG", "True").lower() in ("1", "true", "yes")
+    environment = os.getenv("ENVIRONMENT", "development").lower()
+    if debug_enabled or environment == "development":
+        return
+    if not API_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="BIOMETRICS_API_KEY must be configured outside development",
+        )
+    require_api_key(x_api_key)
 
 
 # --------------------------------------------------------------------------- #
@@ -102,6 +144,7 @@ class MatchRequest(BaseModel):
 class MatchResponse(BaseModel):
     media_id: str
     r2_url: str
+    thumbnail_url: Optional[str] = None
     status: str
     faces: List[Dict[str, Any]]
     error: Optional[str] = None
@@ -122,6 +165,11 @@ class FaceBankEnrollRequest(BaseModel):
     name: Optional[str] = None
     image_url: Optional[str] = None
     embedding: Optional[List[float]] = None
+    embeddings: Optional[List[List[float]]] = None
+    merge: bool = False
+    source: Optional[str] = None
+    # Override the face-quality/single-face gate for a known-good source image.
+    force: bool = False
 
 
 class TriageRequest(BaseModel):
@@ -160,8 +208,21 @@ def health_check():
             "contract_value": CONTRACT_MATCH_THRESHOLD,
             "parity": threshold_parity(),
         },
+        "suggestion_floor": {
+            "value": SUGGESTION_FLOOR,
+            "source": SUGGESTION_FLOOR_SOURCE,
+            "parity": suggestion_floor_parity(),
+        },
         "storage": storage_mode(),
-        "face_bank": {"size": face_bank.size()},
+        "face_bank": {
+            "size": face_bank.size(),
+            "samples": face_bank.sample_count(),
+            "max_samples_per_person": MAX_SAMPLES_PER_PERSON,
+        },
+        "quality_gate": {
+            "min_face_pixels": MIN_FACE_PIXELS,
+            "min_blur_score": MIN_BLUR_SCORE,
+        },
         "queues": media_store.counts(),
     }
 
@@ -275,6 +336,7 @@ def match_faces(request: MatchRequest):
     return MatchResponse(
         media_id=request.media_id,
         r2_url=request.r2_url,
+        thumbnail_url=request.r2_url if request.media_type == "image" else None,
         status=status,
         faces=faces_data,
         error=error,
@@ -287,7 +349,11 @@ def match_faces(request: MatchRequest):
     dependencies=[Depends(require_api_key)],
 )
 def detect_all_faces(request: DetectAllFacesRequest):
-    """Detect up to 15 faces in a group photo and extract 512D embeddings."""
+    """Detect up to 15 faces in a group photo, with matches and suggestions.
+
+    Raw embeddings are never returned to API callers; they stay internal to the
+    service (enrolment uses a separate code path).
+    """
     try:
         faces = cluster_engine.detect_and_cluster(request.r2_url)
     except ModelUnavailableError as exc:
@@ -306,17 +372,26 @@ def detect_all_faces(request: DetectAllFacesRequest):
 # --------------------------------------------------------------------------- #
 # Queues & triage
 # --------------------------------------------------------------------------- #
-@app.get("/api/v1/biometrics/inbox")
+@app.get(
+    "/api/v1/biometrics/inbox",
+    dependencies=[Depends(require_read_access)],
+)
 def get_inbox():
     return {"pending_items": MOCK_INBOX, "count": len(MOCK_INBOX)}
 
 
-@app.get("/api/v1/biometrics/timeline")
+@app.get(
+    "/api/v1/biometrics/timeline",
+    dependencies=[Depends(require_read_access)],
+)
 def get_timeline():
     return {"published_items": MOCK_TIMELINE, "count": len(MOCK_TIMELINE)}
 
 
-@app.get("/api/v1/biometrics/vault")
+@app.get(
+    "/api/v1/biometrics/vault",
+    dependencies=[Depends(require_read_access)],
+)
 def get_vault():
     return {"vault_items": MOCK_VAULT, "count": len(MOCK_VAULT)}
 
@@ -341,9 +416,22 @@ def triage_inbox_item(media_id: str, request: TriageRequest):
 # --------------------------------------------------------------------------- #
 # Face bank (enrolment)
 # --------------------------------------------------------------------------- #
-@app.get("/api/v1/biometrics/face-bank")
+@app.get(
+    "/api/v1/biometrics/face-bank",
+    dependencies=[Depends(require_read_access)],
+)
 def list_face_bank():
     return {"count": face_bank.size(), "persons": face_bank.list_persons()}
+
+
+@app.get(
+    "/api/v1/biometrics/face-bank/audit",
+    dependencies=[Depends(require_read_access)],
+)
+def get_face_bank_audit(limit: int = 100):
+    """Append-only enrolment/deletion history (most recent last)."""
+    events = face_bank.read_audit(limit=limit)
+    return {"count": len(events), "events": events}
 
 
 @app.post(
@@ -351,35 +439,82 @@ def list_face_bank():
     dependencies=[Depends(require_api_key)],
 )
 def enroll_face(request: FaceBankEnrollRequest):
-    """Enrol a known person's face, either from an image URL or a raw embedding."""
-    name = request.name or request.person_id
+    """Enrol a known person's face, either from an image URL or raw embeddings.
 
-    if request.embedding is not None:
+    Image enrolment requires exactly one detectable, good-quality face unless
+    ``force`` is set: silently picking the largest face from a group photo can
+    enrol the wrong person. Embedding enrolment is the trusted path used by the
+    enrolment script, which performs its own quality checks.
+    """
+    name = request.name or request.person_id
+    source = (request.source or "api").strip() or "api"
+
+    if request.embedding is not None or request.embeddings is not None:
         try:
-            entry = face_bank.enroll(request.person_id, name, request.embedding)
+            entry = face_bank.enroll(
+                request.person_id,
+                name,
+                embedding=request.embedding,
+                embeddings=request.embeddings,
+                merge=request.merge,
+                source=source,
+            )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return {"success": True, "person": entry, "source": "embedding"}
+        return {"success": True, "person": entry, "source": source}
 
     if request.image_url:
         try:
-            faces = cluster_engine.detect_and_cluster(request.image_url)
+            faces = cluster_engine.detect_and_cluster(
+                request.image_url, include_embeddings=True
+            )
         except ModelUnavailableError as exc:
             raise HTTPException(
                 status_code=503, detail=f"Face model unavailable: {exc}"
             ) from exc
         except ImageFetchError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
         if not faces:
             raise HTTPException(
                 status_code=422, detail="No face detected in the provided image"
             )
+        if len(faces) > 1 and not request.force:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"{len(faces)} faces detected; enrolment needs exactly one "
+                    "face per image. Crop the person or pass force=true."
+                ),
+            )
+
         # detect_and_cluster returns faces largest-first.
-        entry = face_bank.enroll(request.person_id, name, faces[0]["embedding"])
-        return {"success": True, "person": entry, "source": "image_url"}
+        chosen = faces[0]
+        quality = chosen.get("quality", {})
+        if not quality.get("ok", True) and not request.force:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Face failed quality gate: {', '.join(quality.get('reasons', []))}",
+            )
+
+        entry = face_bank.enroll(
+            request.person_id,
+            name,
+            embedding=chosen["embedding"],
+            merge=request.merge,
+            source=source,
+        )
+        return {
+            "success": True,
+            "person": entry,
+            "source": "image_url",
+            "faces_detected": len(faces),
+            "quality": quality,
+        }
 
     raise HTTPException(
-        status_code=400, detail="Provide either 'embedding' or 'image_url'"
+        status_code=400,
+        detail="Provide 'embedding', 'embeddings', or 'image_url'",
     )
 
 

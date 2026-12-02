@@ -65,6 +65,11 @@ def generate_presigned_upload_url(
     on-disk fallback used when R2 is not configured.
     """
     if storage_mode() == "r2":
+        if not R2_PUBLIC_DOMAIN:
+            raise R2ConfigurationError(
+                "R2_PUBLIC_DOMAIN must be set when Cloudflare R2 is enabled. "
+                "The biometrics pipeline needs a public image URL for matching."
+            )
         s3_client = get_r2_client()
         try:
             response = s3_client.generate_presigned_url(
