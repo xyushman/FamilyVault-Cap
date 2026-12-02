@@ -1,6 +1,7 @@
 import os
 import sys
 from datetime import datetime
+from pathlib import Path
 
 from reportlab.lib.pagesizes import letter
 from reportlab.lib import colors
@@ -9,6 +10,11 @@ from reportlab.platypus import (
     SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak, HRFlowable, KeepTogether
 )
 from reportlab.pdfgen import canvas
+
+
+# Generated PDFs live with the rest of the deliverables, not in the repo root.
+OUTPUT_DIR = Path(__file__).resolve().parent.parent / "docs" / "deliverables"
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
 class NumberedCanvas(canvas.Canvas):
@@ -78,7 +84,7 @@ def get_styles():
     }
 
 
-def build_sprint_4_pdf(filename="FamilyVault_Sprint_4_Master_Workflow.pdf"):
+def build_sprint_4_pdf(filename=str(OUTPUT_DIR / "FamilyVault_Sprint_4_Master_Workflow.pdf")):
     doc = SimpleDocTemplate(filename, pagesize=letter, leftMargin=36, rightMargin=36, topMargin=40, bottomMargin=45)
     st = get_styles()
     story = []
@@ -231,7 +237,7 @@ def build_sprint_4_pdf(filename="FamilyVault_Sprint_4_Master_Workflow.pdf"):
     print(f"[OK] Generated {filename}")
 
 
-def build_sprint_5_pdf(filename="FamilyVault_Sprint_5_Master_Workflow.pdf"):
+def build_sprint_5_pdf(filename=str(OUTPUT_DIR / "FamilyVault_Sprint_5_Master_Workflow.pdf")):
     doc = SimpleDocTemplate(filename, pagesize=letter, leftMargin=36, rightMargin=36, topMargin=40, bottomMargin=45)
     st = get_styles()
     story = []
@@ -374,7 +380,7 @@ def build_sprint_5_pdf(filename="FamilyVault_Sprint_5_Master_Workflow.pdf"):
     print(f"[OK] Generated {filename}")
 
 
-def build_sprint_6_pdf(filename="FamilyVault_Sprint_6_Final_Checkup_Release_Gate.pdf"):
+def build_sprint_6_pdf(filename=str(OUTPUT_DIR / "FamilyVault_Sprint_6_Final_Checkup_Release_Gate.pdf")):
     doc = SimpleDocTemplate(filename, pagesize=letter, leftMargin=36, rightMargin=36, topMargin=40, bottomMargin=45)
     st = get_styles()
     story = []

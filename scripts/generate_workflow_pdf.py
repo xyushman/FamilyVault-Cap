@@ -1,6 +1,7 @@
 import os
 import sys
 from datetime import datetime
+from pathlib import Path
 
 from reportlab.lib.pagesizes import letter
 from reportlab.lib import colors
@@ -9,6 +10,11 @@ from reportlab.platypus import (
     SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak, Image, HRFlowable, KeepTogether
 )
 from reportlab.pdfgen import canvas
+
+
+# Generated PDFs live with the rest of the deliverables, not in the repo root.
+OUTPUT_DIR = Path(__file__).resolve().parent.parent / "docs" / "deliverables"
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
 class NumberedCanvas(canvas.Canvas):
@@ -54,7 +60,7 @@ class NumberedCanvas(canvas.Canvas):
         self.restoreState()
 
 
-def build_workflow_pdf(filename="FamilyVault_Sprint_3_Master_Workflow.pdf"):
+def build_workflow_pdf(filename=str(OUTPUT_DIR / "FamilyVault_Sprint_3_Master_Workflow.pdf")):
     doc = SimpleDocTemplate(
         filename,
         pagesize=letter,
@@ -806,7 +812,7 @@ def build_workflow_pdf(filename="FamilyVault_Sprint_3_Master_Workflow.pdf"):
 
 
 if __name__ == "__main__":
-    out_file = "FamilyVault_Sprint_3_Master_Workflow.pdf"
+    out_file = str(OUTPUT_DIR / "FamilyVault_Sprint_3_Master_Workflow.pdf")
     if len(sys.argv) > 1:
         out_file = sys.argv[1]
     build_workflow_pdf(out_file)

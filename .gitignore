@@ -79,5 +79,7 @@ biometrics/data/
 .planning/
 # PDF files
 *.pdf
+# Deliverables are intentional documentation artifacts.
+!docs/deliverables/*.pdf
 
 implementation_plan.md

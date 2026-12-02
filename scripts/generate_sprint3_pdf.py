@@ -1,6 +1,7 @@
 import os
 import sys
 from datetime import datetime
+from pathlib import Path
 
 from reportlab.lib.pagesizes import letter
 from reportlab.lib import colors
@@ -10,6 +11,11 @@ from reportlab.platypus import (
 )
 from reportlab.pdfgen import canvas
 from PIL import Image as PILImage
+
+# Generated PDFs live with the rest of the deliverables, not in the repo root.
+OUTPUT_DIR = Path(__file__).resolve().parent.parent / "docs" / "deliverables"
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
 
 class NumberedCanvas(canvas.Canvas):
     """Canvas that enables two-pass page numbering ('Page X of Y') and professional running header/footer."""
@@ -591,5 +597,5 @@ def build_pdf(filename):
     print(f"Successfully generated: {filename}")
 
 if __name__ == "__main__":
-    output_pdf = r"c:\Users\realr\OneDrive\Desktop\FamilyVault\FamilyVault_Sprint_3_Deliverables_By_Owner.pdf"
+    output_pdf = str(OUTPUT_DIR / "FamilyVault_Sprint_3_Deliverables_By_Owner.pdf")
     build_pdf(output_pdf)
