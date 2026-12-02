@@ -39,7 +39,9 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
+          # Fall back to a throwaway password so forks/new repos without the
+          # secret can still start the ephemeral CI database.
+          POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD || 'postgres' }}
           POSTGRES_DB: postgres
         ports:
           - 54322:5432
@@ -69,7 +71,7 @@ jobs:
 
       - name: Test with pytest
         env:
-          DATABASE_URL: ${{ secrets.CI_DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.CI_DATABASE_URL || 'postgresql://postgres:postgres@localhost:54322/postgres' }}
         run: |
           # Run pytest independently for each python service to avoid import path issues
           for dir in backend graph-service biometrics; do
