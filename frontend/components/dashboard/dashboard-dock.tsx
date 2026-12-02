@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { HomeIcon, Inbox, Network, Users, Vault } from 'lucide-react';
+import { HomeIcon, Inbox, Network, Clock3, Users, Vault } from 'lucide-react';
 
 import { Dock, DockIcon, DockItem, DockLabel } from '@/components/ui/dock';
 
@@ -25,6 +25,13 @@ const data = [
     href: '/dashboard/family',
     icon: (
       <Network className='h-full w-full text-neutral-600 dark:text-neutral-300' />
+    ),
+  },
+  {
+    title: 'Time Machine',
+    href: '/dashboard/time-machine',
+    icon: (
+      <Clock3 className='h-full w-full text-neutral-600 dark:text-neutral-300' />
     ),
   },
   {

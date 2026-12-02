@@ -6,9 +6,12 @@ read the workflow for the sprint you are working on.
 ## Core documents
 
 - [Architecture](ARCHITECTURE.md) — service layout, contracts, and data flow.
+- [Project concept](deliverables/PROJECT_CONCEPT.md) — the capstone thesis: kinship-bounded release, the three gates, guarantees, and evaluation plan.
 - [End-to-end implementation plan](workflows/END_TO_END_IMPLEMENTATION_PLAN.md) — phased path from the current demo stack to a fully wired system.
 - [Remaining biometrics implementation](workflows/BIOMETRICS_REMAINING_IMPLEMENTATION.md) — implementation-ready workflow for the remaining biometric correctness, enrolment, routing, and CI work.
 - [Biometrics live verification](deliverables/BIOMETRICS_LIVE_VERIFICATION.md) — dated evidence for the threshold fix, contract parity, live upload → match → ingest → inbox flow, and the remaining fixture blocker.
+- [Time Machine Phase 0](workflows/TIME_MACHINE_PHASE_0.md) — temporal graph, event simulator, kinship-bounded audience engine, and the measured over-sharing / review-load results.
+- [Time Machine Phase 1](workflows/TIME_MACHINE_PHASE_1.md) — live temporal Neo4j graph, the `/dashboard/time-machine` split-screen, and the year scrubber.
 - [Collaboration protocol](COLLABORATION_PROTOCOL.md) — roles, branches, and PR rules.
 - [Mobile verification log](MOBILE_VERIFICATION_LOG.md) — device verification notes.
 
