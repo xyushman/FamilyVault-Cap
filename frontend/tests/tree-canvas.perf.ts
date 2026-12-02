@@ -1,6 +1,13 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
+declare global {
+  interface Window {
+    __fpsDeltas?: number[];
+    __stopFpsMeasure?: () => void;
+  }
+}
+
 test.describe("Sprint 6 Deliverable 4: Tree Canvas 60 FPS & WCAG 2.1 AA Audit", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/dashboard/family", { waitUntil: "networkidle" });
@@ -23,19 +30,20 @@ test.describe("Sprint 6 Deliverable 4: Tree Canvas 60 FPS & WCAG 2.1 AA Audit", 
     await expect(canvas).toBeVisible();
 
     await page.evaluate(() => {
-      (window as any).__fpsDeltas = [];
+      const deltas: number[] = [];
+      window.__fpsDeltas = deltas;
       let lastTime = performance.now();
       let running = true;
 
       function measure(currentTime: number) {
         if (!running) return;
         const delta = currentTime - lastTime;
-        (window as any).__fpsDeltas.push(delta);
+        deltas.push(delta);
         lastTime = currentTime;
         requestAnimationFrame(measure);
       }
 
-      (window as any).__stopFpsMeasure = () => {
+      window.__stopFpsMeasure = () => {
         running = false;
       };
 
@@ -65,8 +73,8 @@ test.describe("Sprint 6 Deliverable 4: Tree Canvas 60 FPS & WCAG 2.1 AA Audit", 
     }
 
     const frameStats = await page.evaluate(() => {
-      (window as any).__stopFpsMeasure();
-      const deltas: number[] = (window as any).__fpsDeltas;
+      window.__stopFpsMeasure?.();
+      const deltas = window.__fpsDeltas ?? [];
 
       const validDeltas = deltas.slice(5);
       if (validDeltas.length === 0) return { avgFps: 60, p95Ms: 16.6 };

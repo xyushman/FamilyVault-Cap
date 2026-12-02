@@ -296,7 +296,10 @@ function FamilyTreeCanvas() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedMember, setSelectedMember] = useState<FamilyMemberData | null>(null);
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
-  const [kinshipData, setKinshipData] = useState<CulturalKinshipResponse | null>(null);
+  const [kinshipResult, setKinshipResult] = useState<CulturalKinshipResponse | null>(null);
+  // Derived, so clearing the selection clears the panel without a
+  // setState-in-effect cascade.
+  const kinshipData = selectedNodeIds.length === 2 ? kinshipResult : null;
 
   // Emergency Alert Modal state
   const [emergencyModalOpen, setEmergencyModalOpen] = useState<boolean>(false);
@@ -332,8 +335,6 @@ function FamilyTreeCanvas() {
   );
 
   const loadTreeData = useCallback(async () => {
-    setLoading(true);
-
     const graphBaseUrl =
       process.env.NEXT_PUBLIC_GRAPH_API_URL || "http://localhost:8001";
     const rootPersonId = "00000000-0000-0000-0000-000000000001";
@@ -370,18 +371,29 @@ function FamilyTreeCanvas() {
     setLoading(false);
   }, [setNodes, setEdges, handleEmergencyClick, handleMilestoneClick]);
 
-  useEffect(() => {
-    loadTreeData();
+  const refreshTreeData = useCallback(() => {
+    setLoading(true);
+    void loadTreeData();
   }, [loadTreeData]);
 
   useEffect(() => {
-    if (selectedNodeIds.length === 2) {
-      fetchCulturalKinship(selectedNodeIds[0], selectedNodeIds[1]).then((res) => {
-        setKinshipData(res);
-      });
-    } else {
-      setKinshipData(null);
-    }
+    // Defer the initial load so this effect does not call setState during
+    // commit; the loader sets loading/clan/nodes synchronously.
+    const initial = setTimeout(() => {
+      void loadTreeData();
+    }, 0);
+    return () => clearTimeout(initial);
+  }, [loadTreeData]);
+
+  useEffect(() => {
+    if (selectedNodeIds.length !== 2) return;
+    let cancelled = false;
+    fetchCulturalKinship(selectedNodeIds[0], selectedNodeIds[1]).then((res) => {
+      if (!cancelled) setKinshipResult(res);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [selectedNodeIds]);
 
   const handleSelectMember = (node: Node<FamilyMemberData>) => {
@@ -460,10 +472,7 @@ function FamilyTreeCanvas() {
         <div className="flex items-center gap-2">
           {selectedNodeIds.length > 0 && (
             <button
-              onClick={() => {
-                setSelectedNodeIds([]);
-                setKinshipData(null);
-              }}
+              onClick={() => setSelectedNodeIds([])}
               className="rounded-md border border-purple-300 bg-purple-50 px-2.5 py-1.5 text-xs font-medium text-purple-700 hover:bg-purple-100 dark:border-purple-800 dark:bg-purple-950 dark:text-purple-300 dark:hover:bg-purple-900"
             >
               Clear Kinship ({selectedNodeIds.length})
@@ -479,7 +488,7 @@ function FamilyTreeCanvas() {
           </button>
 
           <button
-            onClick={loadTreeData}
+            onClick={refreshTreeData}
             disabled={loading}
             className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >

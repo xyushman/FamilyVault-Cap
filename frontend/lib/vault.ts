@@ -118,8 +118,20 @@ async function authHeaders(): Promise<Record<string, string>> {
     return headers;
 }
 
+// Shape of one backend DocumentResponse used by the vault mapper.
+type BackendDocument = {
+    id: string;
+    title?: string | null;
+    description?: string | null;
+    category?: string | null;
+    capsule_status?: CapsuleStatus | null;
+    time_capsule_unlock_at?: string | null;
+    trustee_approvals_required?: number | null;
+    trustee_approvals_received?: unknown[] | null;
+};
+
 // Maps one backend DocumentResponse to a Capsule.
-function normalizeCapsule(raw: any): Capsule {
+function normalizeCapsule(raw: BackendDocument): Capsule {
     return {
         id: raw.id,
         title: raw.title ?? "Untitled",
@@ -153,7 +165,9 @@ export async function getCapsules(): Promise<Capsule[]> {
         if (!res.ok) throw new Error(`getCapsules fetch failed: ${res.status}`);
         const json = await res.json();
         usingMock = false;
-        return (json.data ?? []).map(normalizeCapsule).filter(isCapsule);
+        return ((json.data ?? []) as BackendDocument[])
+            .map(normalizeCapsule)
+            .filter(isCapsule);
     } catch (err) {
         console.warn("[vault] getCapsules falling back to mock data:", err);
         usingMock = true;
@@ -183,7 +197,9 @@ async function sendAction(
         return {
             ok: true,
             message: String(json.message ?? "Done"),
-            capsule: json.data ? normalizeCapsule(json.data) : null,
+            capsule: json.data
+                ? normalizeCapsule(json.data as BackendDocument)
+                : null,
         };
     } catch (err) {
         console.warn(`[vault] ${action} failed:`, err);

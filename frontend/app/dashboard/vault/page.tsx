@@ -26,11 +26,15 @@ export default function VaultPage() {
         });
     }, []);
 
-    // Tick every second for the countdowns.
+    // Tick every second for the countdowns. The first tick is deferred so the
+    // effect body does not call setState synchronously during commit.
     useEffect(() => {
-        setNow(Date.now());
+        const initial = setTimeout(() => setNow(Date.now()), 0);
         const timer = setInterval(() => setNow(Date.now()), 1000);
-        return () => clearInterval(timer);
+        return () => {
+            clearTimeout(initial);
+            clearInterval(timer);
+        };
     }, []);
 
     function replaceCapsule(updated: Capsule) {

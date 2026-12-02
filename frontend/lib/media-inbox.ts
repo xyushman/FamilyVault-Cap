@@ -161,14 +161,19 @@ const GRAPH_URL = process.env.NEXT_PUBLIC_GRAPH_API_URL;
 // Check the real env var name with: grep -n "process.env" lib/nuclear-family.ts
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL;
 
-// True when the inbox came from mock data. Triage then skips the backend,
-// because mock ids are not real UUIDs and the backend would reject them.
-let usingMock = !BACKEND_URL;
+// Shape of one backend MediaContributionResponse used by the inbox mapper.
+type BackendMediaContribution = {
+    id: string;
+    media_type?: string | null;
+    uploader_id?: string | null;
+    created_at?: string | null;
+    confidence_scores?: Record<string, number | string> | null;
+};
 
 // Maps one backend MediaContributionResponse to an InboxItem.
 // The backend has no bbox, face names or thumbnail URL yet, so those stay
 // empty. Faces come from the confidence_scores dict ({ face_id: score }).
-function normalizeBackendItem(raw: any): InboxItem {
+function normalizeBackendItem(raw: BackendMediaContribution): InboxItem {
     const scores = raw.confidence_scores ?? {};
     const faces: InboxFace[] = Object.keys(scores).map((faceId) => ({
         faceId,
@@ -193,7 +198,6 @@ function normalizeBackendItem(raw: any): InboxItem {
 
 export async function getInbox(): Promise<InboxItem[]> {
     if (!BACKEND_URL) {
-        usingMock = true;
         return mockInbox;
     }
     try {
@@ -202,11 +206,11 @@ export async function getInbox(): Promise<InboxItem[]> {
         });
         if (!res.ok) throw new Error(`getInbox fetch failed: ${res.status}`);
         const json = await res.json();
-        usingMock = false;
-        return (json.data ?? []).map(normalizeBackendItem);
+        return ((json.data ?? []) as BackendMediaContribution[]).map(
+            normalizeBackendItem,
+        );
     } catch (err) {
         console.warn("[media-inbox] getInbox falling back to mock data:", err);
-        usingMock = true;
         return mockInbox;
     }
 }

@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useEffect, useRef, useState, useCallback } from "react";
+import React, {
+  useEffect,
+  useRef,
+  useState,
+  useCallback,
+  useSyncExternalStore,
+} from "react";
 import { motion } from "framer-motion";
 
 type GazeState =
@@ -30,10 +36,26 @@ interface Vec2 {
   y: number; // normalized [-1.0, 1.0]
 }
 
-const LERP_FACTOR = 0.18;
-
 function lerp(a: number, b: number, t: number) {
   return a + (b - a) * t;
+}
+
+function subscribeReducedMotion(onStoreChange: () => void) {
+  if (typeof window === "undefined") return () => {};
+  const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+  mq.addEventListener("change", onStoreChange);
+  return () => mq.removeEventListener("change", onStoreChange);
+}
+
+function getReducedMotionSnapshot() {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+function getReducedMotionServerSnapshot() {
+  return false;
 }
 
 export default function CharacterStage({
@@ -54,8 +76,7 @@ export default function CharacterStage({
   const [pupil, setPupil] = useState<Vec2>({ x: 0, y: 0 });
   const renderVec = useRef<Vec2>({ x: 0, y: 0 });
   const mouseTargetRef = useRef<Vec2>({ x: 0, y: 0 });
-  const lastMouseMoveTimeRef = useRef<number>(Date.now());
-  const lastKeystrokeTimeRef = useRef<number>(0);
+  const lastMouseMoveTimeRef = useRef<number>(0);
   const rafId = useRef<number | null>(null);
 
   const isPasswordTarget = passwordHovered || passwordFocused;
@@ -93,24 +114,19 @@ export default function CharacterStage({
   const prevBananaRef = useRef(isPasswordBanana);
   const [retractingFromEmail, setRetractingFromEmail] = useState(false);
   const prevEmailRef = useRef(isEmail);
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-      setPrefersReducedMotion(mq.matches);
-      const listener = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
-      mq.addEventListener("change", listener);
-      return () => mq.removeEventListener("change", listener);
-    }
-  }, []);
+  const prefersReducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotionSnapshot,
+    getReducedMotionServerSnapshot,
+  );
 
   // Seamless transition: Cancel retraction immediately if password field is hovered or focused!
   useEffect(() => {
     if (isPasswordTarget) {
-      setRetractingFromEmail(false);
+      // Defer the reset so this effect does not call setState synchronously.
+      const timer = setTimeout(() => setRetractingFromEmail(false), 0);
       prevEmailRef.current = false;
-      return;
+      return () => clearTimeout(timer);
     }
     if (prevEmailRef.current && !isEmail && !isPasswordTarget) {
       setRetractingFromEmail(true);
@@ -119,13 +135,6 @@ export default function CharacterStage({
     }
     prevEmailRef.current = isEmail;
   }, [isEmail, isPasswordTarget]);
-
-  // Keystroke timestamp tracking
-  useEffect(() => {
-    if (keystrokeCount > 0) {
-      lastKeystrokeTimeRef.current = Date.now();
-    }
-  }, [keystrokeCount]);
 
   // Blink when transitioning from looking-at-each-other into typing (video F84-F86)
   useEffect(() => {
@@ -183,7 +192,6 @@ export default function CharacterStage({
   useEffect(() => {
     const tick = () => {
       const now = Date.now();
-      const timeSinceKeystroke = now - lastKeystrokeTimeRef.current;
       const timeSinceMouseMove = now - lastMouseMoveTimeRef.current;
 
       // 2. 60 FPS RAF loop with organic curved gaze pursuit
