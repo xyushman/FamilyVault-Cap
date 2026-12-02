@@ -9,6 +9,7 @@
     "build": "next build",
     "start": "next start",
     "sync:biometric-contract": "node ../scripts/sync-biometric-contract.mjs",
+    "timeline": "node ../scripts/generate-timeline.mjs",
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit",
