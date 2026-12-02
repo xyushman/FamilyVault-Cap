@@ -36,6 +36,15 @@ cp .env.example .env   # fill in the required values
 docker compose up --build
 ```
 
+Once the stack is up:
+
+| Service | URL |
+| --- | --- |
+| Frontend | http://localhost:1111 |
+| Core API | http://localhost:18000 |
+| Graph API | http://localhost:18001 |
+| Biometrics API | http://localhost:18002 |
+
 Frontend-only development:
 
 ```bash

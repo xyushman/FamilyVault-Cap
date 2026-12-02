@@ -191,7 +191,7 @@ def build_pdf(filename):
     elements.append(Paragraph("FamilyVault — Sprint 3 Deliverables by Owner", title_style))
     elements.append(Paragraph(
         "<b>Sprint Duration:</b> Aug 28 – Aug 30, 2026 &nbsp;|&nbsp; <b>Final Demo:</b> Sept 03, 2026 &nbsp;|&nbsp; "
-        "<b>Repository:</b> <font color='#4338ca'>realruneett01/FamilyVault</font> (Branch: <code>develop</code>)<br/>"
+        "<b>Repository:</b> <font color='#4338ca'>xyushman/FamilyVault-Cap</font> (Branch: <code>develop</code>)<br/>"
         "<b>Sprint 3 Core Theme:</b> Biometric Pipeline, Media Inbox Approval, Lineage Tree Polish, Cross-Database UUID Parity &amp; <b>Living Character Authentication Suite</b>",
         subtitle_style
     ))
@@ -281,12 +281,19 @@ def build_pdf(filename):
     elements.append(Paragraph("Visual Showcase: Living Character Authentication Architecture", h1_style))
     
     # Side-by-side screenshots of Runeet's Login Page deliverable
-    img_idle_path = r"c:\Users\realr\OneDrive\Desktop\FamilyVault\scratch\login_idle_preview.png"
-    img_pwd_path = r"c:\Users\realr\OneDrive\Desktop\FamilyVault\scratch\login_card_preview.png"
-    
+    scratch_dir = OUTPUT_DIR.parent.parent / "scratch"
+    img_idle_path = scratch_dir / "login_idle_preview.png"
+    img_pwd_path = scratch_dir / "login_card_preview.png"
+
     img_w, img_h = 245, 155
-    im1 = Image(img_idle_path, width=img_w, height=img_h)
-    im2 = Image(img_pwd_path, width=img_w, height=img_h)
+    if img_idle_path.exists() and img_pwd_path.exists():
+        im1 = Image(str(img_idle_path), width=img_w, height=img_h)
+        im2 = Image(str(img_pwd_path), width=img_w, height=img_h)
+    else:
+        # Screenshots are scratch assets and are not committed, so keep the
+        # report buildable on a clean checkout.
+        im1 = Paragraph("<i>Login idle preview unavailable</i>", caption_style)
+        im2 = Paragraph("<i>Password-hover preview unavailable</i>", caption_style)
 
     showcase_table_data = [
         [im1, im2],

@@ -1,7 +1,7 @@
 # FamilyVault — Team Collaboration & Execution Protocol
 
 **Target Completion:** September 2, 2026 | **Final Demo:** September 3, 2026  
-**Repository:** [realruneett01/FamilyVault](https://github.com/realruneett01/FamilyVault)  
+**Repository:** [xyushman/FamilyVault-Cap](https://github.com/xyushman/FamilyVault-Cap)  
 **Lead & Repo Admin:** Runeet  
 
 ---
