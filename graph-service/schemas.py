@@ -16,6 +16,7 @@ class PersonIn(BaseModel):
     generation: int = 1
     gender: Optional[str] = None
     birth_date: Optional[str] = None
+    death_date: Optional[str] = None
     is_living: bool = True
     avatar_url: Optional[str] = None
     nuclear_household: Optional[str] = None

@@ -13,6 +13,7 @@ PERSON_DATA_DEFAULTS = {
     "generation": 1,
     "gender": None,
     "birth_date": None,
+    "death_date": None,
     "is_living": True,
     "avatar_url": None,
     "nuclear_household": None,
@@ -23,6 +24,108 @@ GEN_Y_BASE = 50
 GEN_Y_STEP = 200
 X_BASE = 200
 X_STEP = 220
+
+
+# ---------------------------------------------------------------------------
+# Temporal (as-of) graph filtering
+#
+# Relationships carry optional `valid_from` / `valid_to` ISO dates. Edges
+# without them are treated as always-valid, so every existing seeded graph
+# keeps working unchanged. `as_of` turns the current graph into a historical
+# snapshot: people who were not born yet or had already died drop out, and
+# relationships whose interval has ended (e.g. a divorce) are excluded.
+# ---------------------------------------------------------------------------
+
+
+def _iso_date(value):
+    """Normalises a Neo4j date/datetime/string to a sortable 'YYYY-MM-DD'.
+
+    ISO date strings compare correctly lexicographically, so the temporal
+    checks below need no date parsing and stay dependency-free."""
+    if not value:
+        return None
+    text = str(value)
+    return text[:10] if len(text) >= 10 else text
+
+
+def is_edge_valid(edge, as_of):
+    """True when `edge` is active on `as_of` (ISO date string).
+
+    Always True when `as_of` is falsy, preserving the current-graph
+    behaviour for callers that never ask for history."""
+    as_of = _iso_date(as_of)
+    if as_of is None:
+        return True
+    valid_from = _iso_date(edge.get("valid_from"))
+    valid_to = _iso_date(edge.get("valid_to"))
+    if valid_from and valid_from > as_of:
+        return False
+    if valid_to and as_of >= valid_to:
+        return False
+    return True
+
+
+def _person_alive_at(data, as_of):
+    """True when a person existed on `as_of`. Unknown dates are permissive."""
+    as_of = _iso_date(as_of)
+    if as_of is None:
+        return True
+    birth_date = _iso_date(data.get("birth_date"))
+    death_date = _iso_date(data.get("death_date"))
+    if birth_date and birth_date > as_of:
+        return False
+    if death_date and death_date <= as_of:
+        return False
+    return True
+
+
+def filter_tree_by_time(nodes, edges, as_of, root_id):
+    """Returns the (nodes, edges) visible on `as_of`.
+
+    Steps:
+      1. keep only edges valid on that date;
+      2. keep only people alive on that date (the root always stays, so the
+         canvas has an anchor even if the root has since died);
+      3. keep only people still reachable from the root through valid edges,
+         so an ex-spouse isolated by a closed marriage disappears.
+
+    Pure function so it can be unit-tested without Neo4j.
+    """
+    as_of = _iso_date(as_of)
+    if as_of is None:
+        return nodes, edges
+
+    valid_edges = [e for e in edges if is_edge_valid(e, as_of)]
+
+    alive = {
+        n["id"]: _person_alive_at(n.get("data", {}), as_of)
+        for n in nodes
+    }
+    alive[root_id] = True
+
+    adjacency = {}
+    for edge in valid_edges:
+        adjacency.setdefault(edge["source"], set()).add(edge["target"])
+        adjacency.setdefault(edge["target"], set()).add(edge["source"])
+
+    reachable = {root_id}
+    queue = deque([root_id])
+    while queue:
+        current = queue.popleft()
+        for neighbour in adjacency.get(current, ()):
+            if neighbour not in reachable:
+                reachable.add(neighbour)
+                queue.append(neighbour)
+
+    keep = {pid for pid in reachable if alive.get(pid, True)}
+    keep.add(root_id)
+
+    filtered_nodes = [n for n in nodes if n["id"] in keep]
+    filtered_edges = [
+        e for e in valid_edges
+        if e["source"] in keep and e["target"] in keep
+    ]
+    return filtered_nodes, filtered_edges
 
 
 def _slug(full_name):
@@ -236,7 +339,7 @@ def _compute_kinship_labels(nodes, edges, root_id):
     return labels
 
 
-def get_family_tree_graph(root_person_id: str, max_depth: int = 4):
+def get_family_tree_graph(root_person_id: str, max_depth: int = 4, as_of: str = None):
     """Builds the {endpoint, clan_id, clan_name, nodes, edges} payload for
     /api/graph/tree, matching contracts/graph-tree-response.json exactly.
 
@@ -303,7 +406,9 @@ def get_family_tree_graph(root_person_id: str, max_depth: int = 4):
     edges_query = """
     MATCH (a:Person)-[r:PARENT_OF|MARRIED_TO]->(b:Person)
     WHERE a.id IN $ids AND b.id IN $ids
-    RETURN a.id AS source, b.id AS target, type(r) AS relType
+    RETURN a.id AS source, b.id AS target, type(r) AS relType,
+           r.valid_from AS validFrom, r.valid_to AS validTo,
+           r.status AS edgeStatus
     """
 
     def _read_edges(tx):
@@ -331,10 +436,19 @@ def get_family_tree_graph(root_person_id: str, max_depth: int = 4):
             "target": row["target"],
             "label": rel_type,
             "type": "smoothstep",
+            # Temporal metadata is additive; older clients ignore it.
+            "valid_from": _iso_date(row["validFrom"]),
+            "valid_to": _iso_date(row["validTo"]),
+            "status": row["edgeStatus"],
         }
         if rel_type == "MARRIED_TO":
             edge["animated"] = False
         edges.append(edge)
+
+    # Historical snapshot: drop people/edges that did not exist yet or had
+    # already ended on `as_of` (e.g. a divorced spouse). No-op when omitted.
+    if as_of:
+        nodes, edges = filter_tree_by_time(nodes, edges, as_of, root_person_id)
 
     # Sprint 3: attach each node's cultural kinship term relative to root
     # (Chacha/Tauji/Mama/Bua/Masi where the pattern is unambiguous, else

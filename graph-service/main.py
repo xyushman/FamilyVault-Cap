@@ -114,6 +114,7 @@ def create_person(person: PersonIn):
                 p.generation        = $generation,
                 p.gender            = $gender,
                 p.birth_date        = $birth_date,
+                p.death_date        = $death_date,
                 p.is_living         = $is_living,
                 p.avatar_url        = $avatar_url,
                 p.nuclear_household = $nuclear_household,
@@ -131,6 +132,7 @@ def create_person(person: PersonIn):
             generation=person.generation,
             gender=person.gender,
             birth_date=person.birth_date,
+            death_date=person.death_date,
             is_living=person.is_living,
             avatar_url=person.avatar_url,
             nuclear_household=person.nuclear_household,
@@ -159,7 +161,16 @@ def create_relationship(
     child_id: str = None,
     spouse_a: str = None,
     spouse_b: str = None,
+    valid_from: str = None,
+    valid_to: str = None,
+    status: str = None,
 ):
+    """Creates a family edge.
+
+    Temporal fields are optional and additive: legacy callers that pass no
+    dates keep getting always-valid edges. `status` only applies to
+    MARRIED_TO edges (married | divorced | widowed).
+    """
     driver = get_driver()
 
     def _create_parent(tx):
@@ -199,9 +210,13 @@ def create_relationship(
 
         result = tx.run(
             "MATCH (a:Person {id: $pid}), (b:Person {id: $cid}) "
-            "MERGE (a)-[:PARENT_OF]->(b) "
+            "MERGE (a)-[r:PARENT_OF]->(b) "
+            "SET r.valid_from = coalesce($valid_from, r.valid_from), "
+            "    r.valid_to   = coalesce($valid_to, r.valid_to), "
+            "    r.status     = coalesce($status, r.status, 'active') "
             "RETURN a.id AS parent, b.id AS child",
             pid=parent_id, cid=child_id,
+            valid_from=valid_from, valid_to=valid_to, status=status,
         )
         return result.single()
 
@@ -227,9 +242,13 @@ def create_relationship(
 
         result = tx.run(
             "MATCH (a:Person {id: $a}), (b:Person {id: $b}) "
-            "MERGE (a)-[:MARRIED_TO]-(b) "
+            "MERGE (a)-[r:MARRIED_TO]-(b) "
+            "SET r.valid_from = coalesce($valid_from, r.valid_from), "
+            "    r.valid_to   = coalesce($valid_to, r.valid_to), "
+            "    r.status     = coalesce($status, r.status, 'married') "
             "RETURN a.id AS spouseA, b.id AS spouseB",
             a=spouse_a, b=spouse_b,
+            valid_from=valid_from, valid_to=valid_to, status=status,
         )
         return result.single()
 
@@ -274,11 +293,66 @@ def create_relationship(
     )
 
 
+@app.post("/api/graph/relationship/close")
+def close_relationship(
+    source: str,
+    target: str,
+    end_date: str,
+    status: str = "divorced",
+):
+    """Ends a MARRIED_TO edge at `end_date` (divorce / widowhood) without
+    deleting history. The edge stays in the graph with `valid_to` set, so the
+    time machine can show the marriage before the event and no longer after.
+
+    This is the primitive the release controller uses to stop stale access:
+    closing the interval removes the ex-spouse from every past-date-filtered
+    audience query from `end_date` onward.
+    """
+    driver = get_driver()
+
+    def _close(tx):
+        result = tx.run(
+            "MATCH (a:Person {id: $source})-[r:MARRIED_TO]-(b:Person {id: $target}) "
+            "SET r.valid_to = $end_date, r.status = $status "
+            "RETURN a.id AS source, b.id AS target, "
+            "       r.valid_from AS valid_from, r.valid_to AS valid_to, r.status AS status",
+            source=source, target=target, end_date=end_date, status=status,
+        )
+        return result.single()
+
+    with driver.session(database=NEO4J_DATABASE) as session:
+        record = session.execute_write(_close)
+
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No MARRIED_TO edge found between {source} and {target}",
+        )
+
+    return {
+        "status": "closed",
+        "type": "MARRIED_TO",
+        "source": record["source"],
+        "target": record["target"],
+        "valid_from": record["valid_from"],
+        "valid_to": record["valid_to"],
+        "edge_status": record["status"],
+    }
+
+
 @app.get("/api/graph/tree")
-def get_tree(person_id: str, max_depth: int = 4):
+def get_tree(person_id: str, max_depth: int = 4, as_of: str = None):
     """Returns {endpoint, clan_id, clan_name, nodes, edges} exactly per
-    contracts/graph-tree-response.json."""
-    tree = kinship.get_family_tree_graph(person_id, max_depth=max_depth)
+    contracts/graph-tree-response.json.
+
+    `as_of` (ISO date, e.g. 1995-06-01) returns the family as it existed on
+    that date: people not yet born or already dead are removed, and closable
+    edges (divorce) are excluded once their `valid_to` has passed. Omitting
+    `as_of` keeps the original current-graph behaviour.
+    """
+    tree = kinship.get_family_tree_graph(
+        person_id, max_depth=max_depth, as_of=as_of
+    )
     if tree is None:
         raise HTTPException(status_code=404, detail=f"Person {person_id} not found in graph")
     return tree

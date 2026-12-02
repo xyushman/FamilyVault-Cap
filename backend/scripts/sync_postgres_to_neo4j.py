@@ -14,6 +14,11 @@ pairs, so there's nowhere else to pull them from yet. Worth a follow-up
 ticket for Runeet to model real parent_id/spouse_id relationships once
 this goes beyond the fixed Vance fixture.
 
+The contract is also the authoritative fixture for temporal graph fields
+(`death_date`, `valid_from`, `valid_to`, `status`). They are merged onto
+the Postgres person payload and forwarded to graph-service so a re-sync
+produces a graph that can be queried `as_of` a historical date.
+
 Run AFTER `python scripts/seed.py`, with both services already running:
     # terminal 1
     cd backend && uvicorn app.main:app --port 8000
@@ -46,10 +51,27 @@ HEADERS = {"X-API-Key": SERVICE_API_KEY}
 CONTRACT_PATH = Path(__file__).resolve().parent.parent.parent / "contracts" / "graph-tree-response.json"
 
 
-def load_contract_edges():
+def load_contract():
     with open(CONTRACT_PATH) as f:
-        contract = json.load(f)
-    return contract["edges"]
+        return json.load(f)
+
+
+def temporal_overrides(contract):
+    """Maps person_id -> the temporal fields the contract owns.
+
+    Postgres is still the source of person identity and names, but the Vance
+    fixture's death dates live in the contract because `users` has no
+    `date_of_death` column yet.
+    """
+    fields = ("death_date", "is_living")
+    return {
+        node["id"]: {
+            key: node["data"][key]
+            for key in fields
+            if key in node.get("data", {})
+        }
+        for node in contract.get("nodes", [])
+    }
 
 
 async def fetch_persons(client):
@@ -78,22 +100,37 @@ async def sync_edges(client, edges):
     failed = []
     for edge in edges:
         label = edge["label"]
+        temporal = {
+            key: edge[key]
+            for key in ("valid_from", "valid_to", "status")
+            if edge.get(key) is not None
+        }
         try:
             if label == "PARENT_OF":
                 resp = await client.post(
                     f"{GRAPH_SERVICE_URL}/api/graph/relationship",
-                    params={"parent_id": edge["source"], "child_id": edge["target"]},
+                    params={
+                        "parent_id": edge["source"],
+                        "child_id": edge["target"],
+                        **temporal,
+                    },
                 )
             elif label == "MARRIED_TO":
                 resp = await client.post(
                     f"{GRAPH_SERVICE_URL}/api/graph/relationship",
-                    params={"spouse_a": edge["source"], "spouse_b": edge["target"]},
+                    params={
+                        "spouse_a": edge["source"],
+                        "spouse_b": edge["target"],
+                        **temporal,
+                    },
                 )
             else:
                 print(f"  SKIP unknown edge label {label}: {edge['id']}")
                 continue
             resp.raise_for_status()
-            print(f"  OK   {edge['id']}")
+            print(f"  OK   {edge['id']}"
+                  + (f" ({temporal.get('valid_from')} -> {temporal.get('valid_to')})"
+                     if temporal else ""))
         except httpx.HTTPError as exc:
             failed.append((edge["id"], str(exc)))
             print(f"  FAIL {edge['id']}: {exc}")
@@ -101,7 +138,9 @@ async def sync_edges(client, edges):
 
 
 async def main():
-    edges = load_contract_edges()
+    contract = load_contract()
+    edges = contract["edges"]
+    overrides = temporal_overrides(contract)
 
     async with httpx.AsyncClient(timeout=15) as client:
         try:
@@ -115,6 +154,9 @@ async def main():
             print(f"No persons returned from {BACKEND_API_URL}/api/v1/users/sync/persons "
                   f"-- run `python scripts/seed.py` in backend/ first.")
             sys.exit(1)
+
+        for person in persons:
+            person.update(overrides.get(person["person_id"], {}))
 
         print(f"=== Syncing {len(persons)} people: Postgres -> Neo4j ({GRAPH_SERVICE_URL}) ===")
         people_failed = await sync_persons(client, persons)

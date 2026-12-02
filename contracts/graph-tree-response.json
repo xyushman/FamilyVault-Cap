@@ -13,7 +13,8 @@
         "generation": 1,
         "gender": "male",
         "birth_date": "1948-03-15",
-        "is_living": true,
+        "death_date": "2021-09-30",
+        "is_living": false,
         "avatar_url": null,
         "nuclear_household": "Patriarchal Household"
       },
@@ -29,6 +30,7 @@
         "generation": 1,
         "gender": "female",
         "birth_date": "1952-08-22",
+        "death_date": null,
         "is_living": true,
         "avatar_url": null,
         "nuclear_household": "Patriarchal Household"
@@ -45,6 +47,7 @@
         "generation": 2,
         "gender": "male",
         "birth_date": "1975-11-10",
+        "death_date": null,
         "is_living": true,
         "avatar_url": null,
         "nuclear_household": "Nuclear Household A"
@@ -61,6 +64,7 @@
         "generation": 2,
         "gender": "female",
         "birth_date": "1978-05-18",
+        "death_date": null,
         "is_living": true,
         "avatar_url": null,
         "nuclear_household": "Nuclear Household A"
@@ -77,6 +81,7 @@
         "generation": 2,
         "gender": "male",
         "birth_date": "1980-02-14",
+        "death_date": null,
         "is_living": true,
         "avatar_url": null,
         "nuclear_household": "Nuclear Household B"
@@ -93,6 +98,7 @@
         "generation": 2,
         "gender": "female",
         "birth_date": "1982-09-30",
+        "death_date": null,
         "is_living": true,
         "avatar_url": null,
         "nuclear_household": "Nuclear Household B"
@@ -109,6 +115,7 @@
         "generation": 2,
         "gender": "male",
         "birth_date": "1985-07-04",
+        "death_date": null,
         "is_living": true,
         "avatar_url": null,
         "nuclear_household": "Extended Household"
@@ -125,6 +132,7 @@
         "generation": 3,
         "gender": "male",
         "birth_date": "2005-06-12",
+        "death_date": null,
         "is_living": true,
         "avatar_url": null,
         "nuclear_household": "Nuclear Household A"
@@ -141,6 +149,7 @@
         "generation": 3,
         "gender": "female",
         "birth_date": "2008-11-20",
+        "death_date": null,
         "is_living": true,
         "avatar_url": null,
         "nuclear_household": "Nuclear Household B"
@@ -157,6 +166,7 @@
         "generation": 3,
         "gender": "female",
         "birth_date": "2012-01-08",
+        "death_date": null,
         "is_living": true,
         "avatar_url": null,
         "nuclear_household": "Nuclear Household B"
@@ -171,63 +181,150 @@
       "target": "00000000-0000-0000-0000-000000000002",
       "label": "MARRIED_TO",
       "type": "smoothstep",
-      "animated": false
+      "animated": false,
+      "valid_from": "1972-05-12",
+      "valid_to": null,
+      "status": "married"
     },
     {
       "id": "e_arthur_david_child",
       "source": "00000000-0000-0000-0000-000000000001",
       "target": "00000000-0000-0000-0000-000000000003",
       "label": "PARENT_OF",
-      "type": "smoothstep"
+      "type": "smoothstep",
+      "valid_from": "1975-11-10",
+      "valid_to": null,
+      "status": "active"
+    },
+    {
+      "id": "e_eleanor_david_child",
+      "source": "00000000-0000-0000-0000-000000000002",
+      "target": "00000000-0000-0000-0000-000000000003",
+      "label": "PARENT_OF",
+      "type": "smoothstep",
+      "valid_from": "1975-11-10",
+      "valid_to": null,
+      "status": "active"
     },
     {
       "id": "e_arthur_michael_child",
       "source": "00000000-0000-0000-0000-000000000001",
       "target": "00000000-0000-0000-0000-000000000005",
       "label": "PARENT_OF",
-      "type": "smoothstep"
+      "type": "smoothstep",
+      "valid_from": "1980-02-14",
+      "valid_to": null,
+      "status": "active"
+    },
+    {
+      "id": "e_eleanor_michael_child",
+      "source": "00000000-0000-0000-0000-000000000002",
+      "target": "00000000-0000-0000-0000-000000000005",
+      "label": "PARENT_OF",
+      "type": "smoothstep",
+      "valid_from": "1980-02-14",
+      "valid_to": null,
+      "status": "active"
     },
     {
       "id": "e_arthur_robert_child",
       "source": "00000000-0000-0000-0000-000000000001",
       "target": "00000000-0000-0000-0000-000000000007",
       "label": "PARENT_OF",
-      "type": "smoothstep"
+      "type": "smoothstep",
+      "valid_from": "1985-07-04",
+      "valid_to": null,
+      "status": "active"
+    },
+    {
+      "id": "e_eleanor_robert_child",
+      "source": "00000000-0000-0000-0000-000000000002",
+      "target": "00000000-0000-0000-0000-000000000007",
+      "label": "PARENT_OF",
+      "type": "smoothstep",
+      "valid_from": "1985-07-04",
+      "valid_to": null,
+      "status": "active"
     },
     {
       "id": "e_david_sarah_spouse",
       "source": "00000000-0000-0000-0000-000000000003",
       "target": "00000000-0000-0000-0000-000000000004",
       "label": "MARRIED_TO",
-      "type": "smoothstep"
+      "type": "smoothstep",
+      "valid_from": "2004-02-14",
+      "valid_to": "2016-03-01",
+      "status": "divorced"
     },
     {
       "id": "e_david_lucas_child",
       "source": "00000000-0000-0000-0000-000000000003",
       "target": "00000000-0000-0000-0000-000000000008",
       "label": "PARENT_OF",
-      "type": "smoothstep"
+      "type": "smoothstep",
+      "valid_from": "2005-06-12",
+      "valid_to": null,
+      "status": "active"
+    },
+    {
+      "id": "e_sarah_lucas_child",
+      "source": "00000000-0000-0000-0000-000000000004",
+      "target": "00000000-0000-0000-0000-000000000008",
+      "label": "PARENT_OF",
+      "type": "smoothstep",
+      "valid_from": "2005-06-12",
+      "valid_to": null,
+      "status": "active"
     },
     {
       "id": "e_michael_clara_spouse",
       "source": "00000000-0000-0000-0000-000000000005",
       "target": "00000000-0000-0000-0000-000000000006",
       "label": "MARRIED_TO",
-      "type": "smoothstep"
+      "type": "smoothstep",
+      "valid_from": "2007-11-11",
+      "valid_to": null,
+      "status": "married"
     },
     {
       "id": "e_michael_sophia_child",
       "source": "00000000-0000-0000-0000-000000000005",
       "target": "00000000-0000-0000-0000-000000000009",
       "label": "PARENT_OF",
-      "type": "smoothstep"
+      "type": "smoothstep",
+      "valid_from": "2008-11-20",
+      "valid_to": null,
+      "status": "active"
+    },
+    {
+      "id": "e_clara_sophia_child",
+      "source": "00000000-0000-0000-0000-000000000006",
+      "target": "00000000-0000-0000-0000-000000000009",
+      "label": "PARENT_OF",
+      "type": "smoothstep",
+      "valid_from": "2008-11-20",
+      "valid_to": null,
+      "status": "active"
     },
     {
       "id": "e_michael_emma_child",
       "source": "00000000-0000-0000-0000-000000000005",
       "target": "00000000-0000-0000-0000-000000000010",
       "label": "PARENT_OF",
-      "type": "smoothstep"
+      "type": "smoothstep",
+      "valid_from": "2012-01-08",
+      "valid_to": null,
+      "status": "active"
+    },
+    {
+      "id": "e_clara_emma_child",
+      "source": "00000000-0000-0000-0000-000000000006",
+      "target": "00000000-0000-0000-0000-000000000010",
+      "label": "PARENT_OF",
+      "type": "smoothstep",
+      "valid_from": "2012-01-08",
+      "valid_to": null,
+      "status": "active"
     }
   ]
 }
